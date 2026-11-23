@@ -165,7 +165,7 @@ Ces règles sont appliquées par la base de données elle-même, pas seulement p
 | L'app affiche encore l'ancienne version | Attendre la fin de la publication (onglet **Actions** sur GitHub), puis recharger la page |
 | Les nouvelles saisies n'apparaissent pas toutes seules | Supabase → **Database** → **Publications** → `supabase_realtime` : vérifier que `recoltes` et `presences` sont cochés |
 
-**Projet gratuit Supabase** : il se met en pause après 7 jours sans aucune utilisation. Pendant la saison, l'usage quotidien l'évite. Après une longue pause, il suffit de le relancer depuis le tableau de bord Supabase (**Restore project**).
+**Projet gratuit Supabase** : il se met en pause après 7 jours sans aucune utilisation. Pendant la saison, l'usage quotidien l'évite. Hors saison, le robot **Garder Supabase actif** (fichier `.github/workflows/anti-pause-supabase.yml`) interroge la base tous les 3 jours pour l'éviter ; il se suit dans l'onglet **Actions** du dépôt (bouton **Run workflow** pour le lancer à la main). Si le projet s'est quand même mis en pause, il suffit de le relancer depuis le tableau de bord Supabase (**Restore project**).
 
 ## Check-list de début de saison
 

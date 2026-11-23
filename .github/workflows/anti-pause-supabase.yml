@@ -1,0 +1,42 @@
+# Empêche la mise en pause du projet Supabase gratuit (pause après 7 jours sans activité).
+# Tous les 3 jours, ce robot fait une petite lecture dans la base.
+# Il lit l'adresse et la clé publique dans app/config.js : aucun réglage à faire.
+# Il ne lit aucune donnée (sans connexion, la base ne renvoie rien) et n'écrit rien.
+
+name: Garder Supabase actif
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"   # tous les 3 jours vers 7 h (heure de Paris)
+  workflow_dispatch:         # bouton « Run workflow » pour tester à la main
+
+permissions:
+  contents: read
+  actions: write             # pour se réactiver tout seul (voir la dernière étape)
+
+jobs:
+  reveil:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Interroger la base Supabase
+        run: |
+          URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' app/config.js | head -n1)
+          CLE=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+' app/config.js | head -n1)
+          if [ -z "$URL" ] || [ -z "$CLE" ]; then
+            echo "Adresse ou clé Supabase introuvable dans app/config.js"; exit 1
+          fi
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$URL/rest/v1/legumes?select=*&limit=1" -H "apikey: $CLE")
+          echo "Réponse de Supabase : $CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "La base n'a pas répondu normalement (projet en pause ?)"; exit 1
+          fi
+
+      # GitHub coupe les tâches planifiées après 60 jours sans modification du dépôt
+      # (cas de l'intersaison). Cette étape les réactive à chaque passage.
+      - name: Rester activé
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable "Garder Supabase actif" --repo "${{ github.repository }}" || true
