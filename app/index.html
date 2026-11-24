@@ -309,7 +309,7 @@ const I18N={
   errFuture:"Impossible d'enregistrer une saisie pour une date future.",errWindow:n=>`Vous pouvez saisir aujourd'hui et les ${n} jours précédents seulement.`,
   errNet:"Pas de connexion internet. Rien n'a été enregistré : réessayez dans un instant.",errRights:"Action refusée : vous n'avez pas les droits, ou la date est hors de la période autorisée.",
   errGeneric:"Erreur : ",netTitle:"Pas de connexion",netBody:"Impossible de joindre le serveur. Vérifiez le réseau (4G ou Wi-Fi), puis réessayez.",retry:"Réessayer",
-  roleChef:"Chef d'équipe",roleResp:"Responsable",retired:"Saisonnier retiré",
+  roleChef:"Chef d'équipe",roleResp:"Responsable",roleSup:"Superviseur",retired:"Saisonnier retiré",
   notToday:d=>`⚠ Saisie pour le ${d}, pas pour aujourd'hui`,newDay:"Nouvelle journée : la date est passée à aujourd'hui.",
   prefilled:"Horaires repris de la saisie précédente : vérifiez-les.",
   switchHalf:h=>`La saisie ${h} n'est pas validée. Touchez à nouveau pour changer sans l'enregistrer.`,
@@ -338,7 +338,7 @@ const I18N={
   errFuture:"Não é possível guardar um registo para uma data futura.",errWindow:n=>`Só pode registar hoje e os ${n} dias anteriores.`,
   errNet:"Sem ligação à internet. Nada foi guardado: tente de novo daqui a pouco.",errRights:"Ação recusada: não tem permissão, ou a data está fora do período autorizado.",
   errGeneric:"Erro: ",netTitle:"Sem ligação",netBody:"Não é possível contactar o servidor. Verifique a rede (4G ou Wi-Fi) e tente de novo.",retry:"Tentar de novo",
-  roleChef:"Chefe de equipa",roleResp:"Responsável",retired:"Trabalhador retirado",
+  roleChef:"Chefe de equipa",roleResp:"Responsável",roleSup:"Supervisor",retired:"Trabalhador retirado",
   notToday:d=>`⚠ Registo para ${d}, não para hoje`,newDay:"Novo dia: a data passou para hoje.",
   prefilled:"Horário copiado do registo anterior: verifique.",
   switchHalf:h=>`O registo ${h} não está validado. Toque outra vez para mudar sem guardar.`,
@@ -393,6 +393,9 @@ const fmtDay=(s,loc)=>new Intl.DateTimeFormat(loc||"fr-FR",{weekday:"short",day:
 const fmtLong=(s,loc)=>new Intl.DateTimeFormat(loc||"fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(parse(s));
 const fmtDate=s=>s===PRIX_ORIGINE?"toujours":new Intl.DateTimeFormat("fr-FR").format(parse(s));
 const isResp=()=>S.profil&&S.profil.role==="responsable";
+/* superviseur : consulte la supervision (montants, fiches, export) sans rien pouvoir modifier */
+const isSup=()=>S.profil&&S.profil.role==="superviseur";
+const canSup=()=>isResp()||isSup();
 const isSun=s=>!!s&&parse(s).getDay()===0;
 const sunBadge=lang=>`<span class="badge sun">${lang==="pt"?"Domingo":"Dimanche"}</span>`;
 /* noms affichés « Prénom NOM », listes triées par prénom puis nom */
@@ -448,13 +451,13 @@ const isDirty=()=>{const st=halfState((S.day||{})[S.selected],S.shalf);
   if(S.prefilled)return false;
   return (S.hd.d||"")!==((st&&st.d)||"")||(S.hd.f||"")!==((st&&st.f)||"")||S.absent!==!!(st&&st.absent)};
 const parName=id=>{if(!id)return "—";const p=S.profils.find(x=>x.id===id);return p?p.nom:"Ancien compte"};
-const roleLabel=(r,lang)=>{const L=I18N[lang||"fr"];return r==="responsable"?L.roleResp:L.roleChef};
+const roleLabel=(r,lang)=>{const L=I18N[lang||"fr"];return r==="responsable"?L.roleResp:r==="superviseur"?L.roleSup:L.roleChef};
 function toast(msg,err){const t=document.getElementById("toast");t.textContent=msg;t.className="toast"+(err?" err":"");t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3600)}
 /* Traduit une erreur technique en message clair (français ou portugais), orienté action.
    Les messages « La base doit être mise à jour » ne s'affichent que si une fonction ou une colonne manque vraiment. */
 const MAJ=f=>`La base doit être mise à jour : exécutez le fichier supabase/${f} dans Supabase (voir le guide).`;
 function errMsg(e,lang){
-  const L=I18N[lang||(isResp()&&S.view!=="saisie"?"fr":S.lang)]||I18N.fr,t=k=>L[k]??I18N.fr[k];
+  const L=I18N[lang||(canSup()&&S.view!=="saisie"?"fr":S.lang)]||I18N.fr,t=k=>L[k]??I18N.fr[k];
   const m=(e&&(e.message||e.error_description))||String(e||"");
   const code=(e&&e.code)||"";
   if(/Failed to fetch|NetworkError|Load failed|network request failed|ERR_INTERNET|ERR_NETWORK|TypeError: fetch/i.test(m))return t("errNet");
@@ -473,6 +476,7 @@ function errMsg(e,lang){
     if(f==="changer_identifiant")return MAJ("maj-01-identifiant.sql");
     if(f==="enregistrer_demi_journee")return MAJ("maj-05-demi-journees.sql");
     if(f==="corriger_journee"||f==="effacer_journee")return MAJ("maj-06-securite-et-controles.sql");
+    if(f==="supprimer_compte")return MAJ("maj-10-superviseur-et-suppression-compte.sql");
   }
   /* colonne ou table absente */
   const col=/column\s+(?:[a-z_]+\.)?"?([a-z_]+)"?\s+(?:of relation\s+"?([a-z_]+)"?\s+)?does not exist|Could not find the '([a-z_]+)' column of '([a-z_]+)'/i.exec(m);
@@ -482,6 +486,8 @@ function errMsg(e,lang){
     if(["mode","nom_pt"].includes(c))return MAJ("maj-02-paie.sql");
   }
   if(/relation\s+"?(?:public\.)?(presences|tarifs|smic)"?\s+does not exist|Could not find the table 'public\.(presences|tarifs|smic)'/i.test(m))return MAJ("maj-02-paie.sql");
+  /* rôle « superviseur » refusé : la base n'a pas reçu maj-10 */
+  if(/check constraint\s+"?(invitations|profils)_role_check/i.test(m))return MAJ("maj-10-superviseur-et-suppression-compte.sql");
   if(/violates foreign key constraint .*saisonnier/i.test(m))return MAJ("maj-03-suppression-saisonnier.sql");
   if(/Réservé|caractères|Identifiant invalide|existe déjà|introuvable|Invitation/.test(m))return m;
   return t("errGeneric")+m;
@@ -623,7 +629,7 @@ async function loadRef(){
   else cacheSet("ref",{s:s.data,l:l.data.map(x=>({id:x.id,nom:x.nom,nom_pt:x.nom_pt,mode:x.mode,actif:x.actif,ordre:x.ordre,bottes_par_colis:x.bottes_par_colis}))});
   S.saisonniers=s.data.map(x=>({...x,id:String(x.id)}));
   S.legumes=l.data.map(x=>({...x,id:String(x.id)})).sort((a,b)=>MODES.indexOf(a.mode)-MODES.indexOf(b.mode)||(a.ordre-b.ordre)||(a.id-b.id));
-  if(isResp()&&!er){
+  if(canSup()&&!er){
     const [t,m]=await Promise.all([sb.from("tarifs").select("*"),sb.from("smic").select("depuis,taux")]);
     if(t.error)throw t.error; if(m.error)throw m.error;
     if(t.data.length)HAS_TBPC="bottes_par_colis" in t.data[0];
@@ -648,7 +654,7 @@ async function loadDay(){
 }
 /* keep = mise à jour en arrière-plan (temps réel) : on garde l'affichage actuel jusqu'à l'arrivée des nouvelles données */
 async function loadRange(keep){
-  if(!isResp())return;
+  if(!canSup())return;
   const t=++rangeToken;if(!keep){S.range=null;render()}
   const [a,b]=periodRange();
   try{const ents=await fetchDays(a,b);if(t!==rangeToken)return;S.range=ents;
@@ -659,15 +665,17 @@ async function loadRange(keep){
 /* le mois en cours est déjà chargé par la supervision : pas besoin de le télécharger deux fois */
 function sameAsMois(){if(S.period!=="mois")return false;const [a]=periodRange();return a===monthRange(today())[0]}
 async function loadMois(){
-  if(!isResp())return;
+  if(!canSup())return;
   const t=++moisToken;const [a,b]=monthRange(today());
   try{const ents=await fetchDays(a,b);if(t!==moisToken)return;S.mois=ents}
   catch(e){if(t===moisToken){S.mois=[];toast(errMsg(e),true)}}
   render();
 }
 /* recharge tout ce qui est affiché (après une saisie, une correction…) */
-function reloadData(keep){loadDay();if(isResp()){loadRange(keep);if(!sameAsMois())loadMois()}}
+function reloadData(keep){if(!isSup())loadDay();if(canSup()){loadRange(keep);if(!sameAsMois())loadMois()}}
 async function loadProfils(){
+  /* le superviseur lit seulement les noms des comptes (colonne « Saisi par ») */
+  if(isSup()){const p=await sb.from("profils").select("id,nom,identifiant,role,actif").order("nom");if(!p.error)S.profils=p.data;return}
   if(!isResp())return;
   const [p,i]=await Promise.all([sb.from("profils").select("*").order("nom"),sb.from("invitations").select("*").order("nom")]);
   if(!p.error)S.profils=p.data; if(!i.error)S.invitations=i.data;
@@ -725,12 +733,12 @@ async function onSession(session){
   if(!prof||!prof.actif){await splashWait();S.profil={blocked:true,actif:false,nom:prof?prof.nom:""};S.booting=false;render();return}
   S.profil=prof;S.queue=queueMine();
   {const b=takeBrouillon();if(b&&b.uid===prof.id)pendingRestore=b}
-  const v=load("guidal.view");S.view=(isResp()&&["saisie","supervision","saisonniers","produits","equipe"].includes(v))?v:"saisie";
+  const v=load("guidal.view");S.view=isSup()?"supervision":(isResp()&&["saisie","supervision","saisonniers","produits","equipe"].includes(v))?v:"saisie";
   try{await loadRef();await loadProfils()}catch(e){toast(errMsg(e),true)}
   await splashWait();
   S.booting=false;
   lastToday=today();
-  loadDay();loadRange();loadMois();subscribe();render();flushQueue();
+  if(!isSup())loadDay();loadRange();loadMois();subscribe();render();flushQueue();
 }
 /* Biométrie : le téléphone propose le mot de passe enregistré après Face ID / empreinte (Android : Credential Management ; iPhone : trousseau iCloud via le remplissage automatique) */
 let credTried=false;
@@ -760,7 +768,7 @@ const logo=(cls)=>`<svg class="${cls||"logo"}" aria-hidden="true"><use href="#ra
 function render(){
   const root=document.getElementById("root");
   const active=document.activeElement;const fid=active&&active.id;let caret=null;try{caret=active&&active.selectionStart}catch(e){}
-  const sombre=!!(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)&&isResp()&&S.view!=="saisie"&&!S.booting;
+  const sombre=!!(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)&&canSup()&&S.view!=="saisie"&&!S.booting;
   document.documentElement.toggleAttribute("data-sombre",sombre);
   root.innerHTML=(DEMO&&!S.booting?demoBar():"")+renderScreen();
   if(fid){const el=document.getElementById(fid);if(el&&(el.tagName==="INPUT"||el.tagName==="SELECT")){el.focus();try{if(caret!=null)el.setSelectionRange(caret,caret)}catch(e){}}}
@@ -784,7 +792,8 @@ function screenLogin(){
   if(DEMO)return `<div class="login"><div class="card">${top}<div class="demo">
       <h3 style="margin:0">Mode démo</h3><p class="muted">Données fictives, gardées dans ce navigateur. Choisissez un rôle :</p>
       <button class="btn primary" data-demo="admin">Entrer comme responsable</button>
-      <button class="btn" data-demo="julien">Entrer comme chef d'équipe</button></div></div></div>`;
+      <button class="btn" data-demo="julien">Entrer comme chef d'équipe</button>
+      <button class="btn" data-demo="sylvie">Entrer comme superviseur</button></div></div></div>`;
   return `<div class="login"><div class="card">${top}
     <form id="form-login" autocomplete="on">
       <label class="f" for="l-ident">Identifiant<input id="l-ident" name="username" data-keep value="${F("l-ident")}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="julien" required></label>
@@ -796,7 +805,7 @@ function screenLogin(){
     </form></div></div>`;
 }
 function screenApp(){
-  const resp=isResp();const view=resp?S.view:"saisie";
+  const resp=isResp();const view=resp?S.view:isSup()?"supervision":"saisie";
   const tabs=[["saisie","Saisie"],["supervision","Supervision"],["saisonniers","Saisonniers"],["produits","Produits et tarifs"],["equipe","Équipe"]];
   let body;
   if(view==="saisie")body=viewSaisie();
@@ -916,6 +925,7 @@ function aggregate(list,half){
   return {ents,rows,tot,qtot,missing,legs:S.legumes.filter(l=>l.actif||qtot[l.id]>0)};
 }
 function viewSupervision(){
+  const ro=!isResp(); /* superviseur : lecture seule (pas de correction), impression et export possibles */
   const per=["jour","semaine","mois"].map(p=>`<button data-period="${p}" aria-pressed="${S.period===p}">${p[0].toUpperCase()+p.slice(1)}</button>`).join("");
   const has=S.range&&S.range.length;
   const head=`<div class="row between"><h2>Tableau de bord</h2>
@@ -932,8 +942,8 @@ function viewSupervision(){
   const notes=[];
   if(HAS_BPC()&&!HAS_TBPC&&S.tarifs.length)notes.push(`<div class="notice warn">Exécutez le fichier supabase/maj-06-securite-et-controles.sql dans Supabase : sans lui, changer le nombre de bottes par colis d'un produit modifierait aussi la paie des mois passés.</div>`);
   if(!HAS_BPC())notes.push(`<div class="notice warn">Montants au colis incomplets : exécutez le fichier supabase/maj-04-bottes-par-colis.sql dans Supabase pour appliquer le nombre de bottes par colis.</div>`);
-  if(A.missing)notes.push(`<div class="notice warn">Certains produits saisis n'ont pas de prix sur cette période : les montants sont incomplets. <button class="btn sm ghost" data-view="produits">Compléter les tarifs →</button></div>`);
-  if(!S.smic.length)notes.push(`<div class="notice">Renseignez le SMIC horaire dans « Produits et tarifs » pour activer l'alerte SMIC.</div>`);
+  if(A.missing)notes.push(`<div class="notice warn">Certains produits saisis n'ont pas de prix sur cette période : les montants sont incomplets. ${ro?"Le responsable doit compléter les tarifs.":`<button class="btn sm ghost" data-view="produits">Compléter les tarifs →</button>`}</div>`);
+  if(!S.smic.length)notes.push(`<div class="notice">${ro?"Le SMIC horaire n'est pas renseigné : l'alerte SMIC est inactive.":"Renseignez le SMIC horaire dans « Produits et tarifs » pour activer l'alerte SMIC."}</div>`);
   const alerts=A.rows.filter(r=>r.alert).length;
   const tiles=`<div class="tile"><div class="v">${fmtH(A.tot.pres)}</div><div class="l">de présence</div></div>
     <div class="tile"><div class="v">${fmtN(A.tot.colis)}</div><div class="l">colis</div></div>
@@ -947,13 +957,13 @@ function viewSupervision(){
   const showM=S.half!=="am",showA=S.half!=="matin";
   let detHead,det;
   if(S.period==="jour"){
-    detHead=`<th>Saisonnier</th>${showM?"<th>Matin</th>":""}${showA?"<th>Après-midi</th>":""}<th class="n">Présence</th><th>Réalisé</th><th class="n">Montant</th><th>Saisi par</th><th></th>`;
-    det=A.ents.slice().sort((x,y)=>personName(x.sid).localeCompare(personName(y.sid),"fr")).map(e=>{const h=e.full.h||{};return `<tr><td><button class="pick-edit" data-edit="${e.date}|${e.sid}" title="Corriger la saisie">${esc(personName(e.sid))} ✎</button></td>
+    detHead=`<th>Saisonnier</th>${showM?"<th>Matin</th>":""}${showA?"<th>Après-midi</th>":""}<th class="n">Présence</th><th>Réalisé</th><th class="n">Montant</th><th>Saisi par</th>${ro?"":"<th></th>"}`;
+    det=A.ents.slice().sort((x,y)=>personName(x.sid).localeCompare(personName(y.sid),"fr")).map(e=>{const h=e.full.h||{};return `<tr><td>${ro?esc(personName(e.sid)):`<button class="pick-edit" data-edit="${e.date}|${e.sid}" title="Corriger la saisie">${esc(personName(e.sid))} ✎</button>`}</td>
       ${showM?`<td>${halfCell(h.md,h.mf,h.xm)}</td>`:""}${showA?`<td>${halfCell(h.ad,h.af,h.xa)}</td>`:""}<td class="n">${e.v.pres?fmtH(e.v.pres):"—"}</td>
       <td class="realise" style="white-space:normal;min-width:200px">${realise(e.q)}</td>
       <td class="n eur">${fmtE(e.v.total)}${e.v.missing?` <span class="badge warn" title="Prix manquant">?</span>`:""}</td>
       <td>${esc(parName(e.par))}${e.corr?` <span class="muted">· corrigé par ${esc(parName(e.corr))}</span>`:""}</td>
-      <td><button class="btn sm" data-edit="${e.date}|${e.sid}">Corriger</button></td></tr>`}).join("");
+      ${ro?"":`<td><button class="btn sm" data-edit="${e.date}|${e.sid}">Corriger</button></td>`}</tr>`}).join("");
   }else{
     detHead=`<th>Saisonnier</th><th class="n">Jours</th><th class="n">Présence</th><th>Absences</th><th>Réalisé</th><th class="n">Montant</th>`;
     det=A.rows.map(r=>`<tr><td>${esc(personName(r.sid))}</td><td class="n">${r.days.size}</td><td class="n">${r.pres?fmtH(r.pres):"—"}</td>
@@ -964,7 +974,7 @@ function viewSupervision(){
       return `<div class="card"><div class="hd"><span>${esc(personName(e.sid))}</span><span class="eur">${fmtE(e.v.total)}${e.v.missing?" ?":""}</span></div>
       <div class="meta">${showM?"☀ "+(h.xm?"Absent":halfDay(h.md,h.mf)):""}${showM&&showA?" · ":""}${showA?"◐ "+(h.xa?"Absent":halfDay(h.ad,h.af)):""} · ${e.v.pres?fmtH(e.v.pres):"—"}</div>
       <div>${realise(e.q)}</div>
-      <div class="row between"><span class="meta">${esc(parName(e.par))}${e.corr?" · corrigé par "+esc(parName(e.corr)):""}</span><button class="btn sm" data-edit="${e.date}|${e.sid}">Corriger</button></div></div>`}).join("")
+      <div class="row between"><span class="meta">${esc(parName(e.par))}${e.corr?" · corrigé par "+esc(parName(e.corr)):""}</span>${ro?"":`<button class="btn sm" data-edit="${e.date}|${e.sid}">Corriger</button>`}</div></div>`}).join("")
     :A.rows.map(r=>`<div class="card"><div class="hd"><span>${esc(personName(r.sid))}</span><span class="eur">${fmtE(r.total)}</span></div>
       <div class="meta">${r.days.size} j · ${r.pres?fmtH(r.pres):"—"}${r.abs?" · "+r.abs+" demi-journée"+(r.abs>1?"s":"")+" d'absence":""}</div><div>${realise(r.q)}</div></div>`).join("");
   const detTitle=(S.period==="jour"?"Saisies du jour":S.period==="semaine"?"Saisies de la semaine":"Saisies du mois")+(S.half==="matin"?" · matin":S.half==="am"?" · après-midi":"");
@@ -983,7 +993,7 @@ function viewSupervision(){
     ${notes.join("")}
     <div class="tiles">${tiles}</div>
     <div><h3>${detTitle}</h3><div class="tscroll det"><table><thead><tr>${detHead}</tr></thead><tbody>${det}</tbody></table></div><div class="cards">${cards}</div>
-      <p class="muted" style="font-size:.8rem;margin-top:6px">${S.period==="jour"?"Touchez le nom d'un saisonnier (ou « Corriger ») pour corriger sa saisie.":"Total de la période pour chaque saisonnier. Pour corriger une saisie, choisissez « Jour »."}</p></div>
+      <p class="muted" style="font-size:.8rem;margin-top:6px">${ro?(S.period==="jour"?"Consultation seule : les corrections sont faites par le responsable.":"Total de la période pour chaque saisonnier."):S.period==="jour"?"Touchez le nom d'un saisonnier (ou « Corriger ») pour corriger sa saisie.":"Total de la période pour chaque saisonnier. Pour corriger une saisie, choisissez « Jour »."}</p></div>
     <div><h3>Paie par saisonnier</h3><div class="tscroll"><table><thead><tr><th>Saisonnier</th><th class="n">Jours</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Unités</th><th class="n">Heures</th><th class="n">À la tâche</th><th class="n">À l'heure</th><th class="n">Total</th><th></th><th>Fiche</th></tr></thead><tbody>${paie}</tbody><tfoot>${foot}</tfoot></table></div></div>
     <details id="qdet" ${S.qOpen?"open":""}><summary>Quantités par produit</summary><div class="tscroll"><table><thead><tr><th>Saisonnier</th>${th}</tr></thead><tbody>${qrows}</tbody><tfoot>${qfoot}</tfoot></table></div></details>
   </div>`;
@@ -1113,10 +1123,10 @@ function viewProduits(){
 /* --- Équipe (comptes) --- */
 function viewEquipe(){
   const E=S.editCfg;const me=S.profil.id;
-  const roleSel=(id,val)=>`<select id="${id}" data-keep aria-label="Rôle"><option value="chef" ${val==="chef"?"selected":""}>Chef d'équipe</option><option value="responsable" ${val==="responsable"?"selected":""}>Responsable</option></select>`;
+  const roleSel=(id,val)=>`<select id="${id}" data-keep aria-label="Rôle">${[["chef","Chef d'équipe"],["superviseur","Superviseur"],["responsable","Responsable"]].map(([k,l])=>`<option value="${k}" ${val===k?"selected":""}>${l}</option>`).join("")}</select>`;
   const rows=S.profils.map(p=>{
     if(E&&E.kind==="u"&&E.id===p.id)return `<form class="it edit" id="form-eu" data-id="${p.id}"><label class="f" style="flex:1;min-width:150px">Nom affiché<input id="eu-nom" data-keep value="${F("eu-nom")}" required></label><label class="f" style="flex:1;min-width:130px">Identifiant<input id="eu-ident" data-keep autocapitalize="none" spellcheck="false" value="${F("eu-ident")}" required></label>${p.id===me?"":`<label class="f" style="flex:1;min-width:150px">Rôle${roleSel("eu-role",S.form["eu-role"])}</label>`}
-      <button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button></form>`;
+      <button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button>${p.id===me?"":`<button type="button" class="btn sm danger" data-act="del-u">Supprimer</button>`}</form>`;
     if(E&&E.kind==="pw"&&E.id===p.id)return `<form class="it edit" id="form-pw" data-id="${p.id}"><span class="nm">${esc(p.nom)}</span><input id="pw-new" data-keep type="text" autocomplete="new-password" placeholder="Nouveau mot de passe (6 caractères min.)" value="${F("pw-new")}" required>
       <button class="btn sm primary">Valider</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button></form>`;
     return `<div class="it"><span class="nm">${esc(p.nom)} <span class="muted">· ${esc(p.identifiant)}</span>${p.id===me?` <span class="muted">(vous)</span>`:""}</span>
@@ -1127,7 +1137,7 @@ function viewEquipe(){
   const pend=S.invitations.length?`<div class="notice">Comptes en attente : ${S.invitations.map(i=>esc(i.nom+" ("+i.identifiant+")")).join(", ")}. Ils seront actifs dès leur création.</div>`:"";
   return `<div class="stack">
     <h2>Équipe et accès</h2>
-    <p class="muted">Les chefs d'équipe ne voient que l'écran de saisie. Les responsables voient tout et gèrent les comptes.</p>
+    <p class="muted">Les chefs d'équipe ne voient que l'écran de saisie. Les superviseurs consultent la supervision (montants, fiches à imprimer, export Excel) sans rien pouvoir modifier. Les responsables voient tout et gèrent les comptes.</p>
     <section class="panel stack"><h3>Créer un compte</h3>
       <form id="form-u" class="addform">
         <label class="f">Nom affiché<input id="u-nom" data-keep value="${F("u-nom")}" placeholder="Julien M." required></label>
@@ -1139,7 +1149,8 @@ function viewEquipe(){
       <p class="muted" style="font-size:.85rem">Identifiant : lettres minuscules, chiffres, point ou tiret. Communiquez l'identifiant et le mot de passe à la personne.</p>
     </section>
     ${pend}
-    <section class="panel"><h3>Comptes</h3><div class="listcfg">${rows||`<p class="muted">Aucun compte.</p>`}</div></section>
+    <section class="panel"><h3>Comptes</h3><div class="listcfg">${rows||`<p class="muted">Aucun compte.</p>`}</div>
+      <p class="muted" style="font-size:.85rem;margin-top:10px">Pour supprimer un compte : « Modifier », puis « Supprimer ». Un compte qui a déjà saisi ou corrigé quelque chose ne peut pas être supprimé (on perdrait la trace de qui a saisi) : désactivez-le.</p></section>
   </div>`;
 }
 
@@ -1456,6 +1467,24 @@ async function delLegume(btn){
   if(!data||!data.length){reset();return toast(MAJ("maj-09-suppression-produit.sql"),true)}
   S.editCfg=null;toast(l.nom+" a été supprimé");await loadRef();render();
 }
+/* suppression d'un compte de l'équipe (maj-10) : seulement s'il n'a rien saisi ni corrigé, pour garder la trace « Saisi par » */
+const COMPTE_SAISIES=nom=>nom+" a déjà saisi ou corrigé des récoltes ou des horaires : son compte ne peut pas être supprimé (on perdrait la trace de qui a saisi). Utilisez plutôt « Désactiver ».";
+async function delCompte(btn){
+  const E=S.editCfg;const p=E&&S.profils.find(x=>x.id===E.id);if(!p)return;
+  if(p.id===S.profil.id)return toast("Vous ne pouvez pas supprimer votre propre compte.",true);
+  if(!btn.dataset.confirm){btn.dataset.confirm="1";btn.textContent="Confirmer : supprimer "+p.nom;return}
+  btn.disabled=true;btn.textContent="Suppression…";
+  const reset=()=>{btn.disabled=false;delete btn.dataset.confirm;btn.textContent="Supprimer"};
+  /* vérification avant de supprimer : la base refait le même contrôle */
+  const [a,b]=await Promise.all(["recoltes","presences"].map(t=>Promise.all([
+    sb.from(t).select("id").eq("saisi_par",p.id).range(0,0),sb.from(t).select("id").eq("corrige_par",p.id).range(0,0)])));
+  const rs=[...a,...b];const er=rs.find(r=>r.error);
+  if(er){reset();return toast(errMsg(er.error),true)}
+  if(rs.some(r=>r.data&&r.data.length)){reset();return toast(COMPTE_SAISIES(p.nom),true)}
+  const {error}=await sb.rpc("supprimer_compte",{p_user:p.id});
+  if(error){reset();return toast(/avec des saisies/i.test(error.message||"")?COMPTE_SAISIES(p.nom):/propre compte/i.test(error.message||"")?"Vous ne pouvez pas supprimer votre propre compte.":errMsg(error),true)}
+  S.editCfg=null;toast("Le compte de "+p.nom+" a été supprimé");await loadProfils();render();
+}
 async function moveLegume(id,dir){
   const l=legById(id);if(!l)return;
   const grp=S.legumes.filter(x=>x.mode===l.mode);const i=grp.indexOf(l),j=i+dir;if(j<0||j>=grp.length)return;
@@ -1484,7 +1513,7 @@ document.addEventListener("click",async e=>{
   const row=e.target.closest("tr[data-sel-s]");
   if(row&&!e.target.closest("button")){const p=S.saisonniers.find(x=>x.id===row.dataset.selS);S.selS=p.id;S.form["es-nom"]=p.nom;S.form["es-prenom"]=p.prenom;render();return}
   const t=e.target.closest("button");if(!t||t.closest("dialog"))return;
-  if(t.dataset.view){S.view=t.dataset.view;S.editCfg=null;store("guidal.view",S.view);if(S.view==="saisonniers")loadMois();render();window.scrollTo(0,0);return}
+  if(t.dataset.view){if(!isResp()&&t.dataset.view!=="supervision")return;S.view=t.dataset.view;S.editCfg=null;store("guidal.view",S.view);if(S.view==="saisonniers")loadMois();render();window.scrollTo(0,0);return}
   if(t.dataset.lang){S.lang=t.dataset.lang;store("guidal.lang",S.lang);document.documentElement.lang=S.lang;document.getElementById("toast").hidden=true;render();return}
   if(t.dataset.demo){login(t.dataset.demo,"demo");return}
   if(t.dataset.pick){S.selected=t.dataset.pick;loadDraft();render();window.scrollTo(0,0);try{history.pushState({g:"fiche"},"")}catch(e){}return}
@@ -1497,7 +1526,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.step){const id=t.dataset.leg;const cur=num(S.draft[id]);const v=Math.max(0,Math.round(((cur>0?cur:0)+Number(t.dataset.step))*100)/100);S.draft[id]=v||"";S.bigOk="";const inp=document.getElementById("q-"+id);if(inp)inp.value=fmtIn(S.draft[id]);updMeter();return}
   if(t.dataset.period){S.period=t.dataset.period;loadRange();return}
   if(t.dataset.sfilter){S.sFilter=t.dataset.sfilter;render();return}
-  if(t.dataset.edit){const [d,s]=t.dataset.edit.split("|");openEdit(d,s);return}
+  if(t.dataset.edit){if(!isResp())return;const [d,s]=t.dataset.edit.split("|");openEdit(d,s);return}
   if(t.dataset.print){printFiche(t.dataset.print);return}
   if(t.dataset.delS){openDelS(t.dataset.delS);return}
   if(t.dataset.move){const [id,dir]=t.dataset.move.split("|");moveLegume(id,Number(dir));return}
@@ -1513,6 +1542,7 @@ document.addEventListener("click",async e=>{
     case "share":openShare();break;
     case "cfg-cancel":S.editCfg=null;render();break;
     case "del-l":delLegume(t);break;
+    case "del-u":delCompte(t);break;
     case "back":closeFiche();break;
     case "flush":flushQueue();break;
     case "retry":S.netErr=false;S.booting=true;render();{const ss=S.session;S.session=null;onSession(ss)}break;

@@ -87,8 +87,8 @@ Sans terminal, on peut aussi modifier un fichier directement sur github.com (ic�
 1. Ouvrez https://philbass.github.io/scea-guidal-recoltes/ et connectez-vous avec **admin**.
 2. Onglet **Équipe** → **Modifier** sur votre compte : changez votre nom affiché et, si vous le souhaitez, votre identifiant de connexion (à la place de « admin »).
 3. Onglet **Saisonniers** : ajoutez vos saisonniers. Onglet **Produits et tarifs** : saisissez le prix de chaque produit et le SMIC horaire.
-4. Onglet **Équipe** : créez un compte pour chaque chef d'équipe (nom, identifiant, mot de passe, rôle « Chef d'équipe »).
-5. Testez avec un compte chef sur un téléphone : il ne doit voir que l'écran de saisie.
+4. Onglet **Équipe** : créez un compte pour chaque chef d'équipe (nom, identifiant, mot de passe, rôle « Chef d'équipe »), et si besoin pour chaque superviseur (rôle « Superviseur »).
+5. Testez avec un compte chef sur un téléphone : il ne doit voir que l'écran de saisie. Un compte superviseur ne doit voir que l'onglet Supervision, sans bouton « Corriger ».
 
 ## Mises à jour de la base de données
 
@@ -113,6 +113,8 @@ Certaines évolutions de l'app demandent d'ajouter une fonction dans Supabase. L
 
 | `maj-09-suppression-produit.sql` | Bouton « Supprimer » dans « Modifier » d'un produit (écran Produits et tarifs). Un produit qui a déjà des saisies ne peut pas être supprimé : il faut le masquer | Après `maj-08`. N'efface rien. L'app fonctionne avant et après (sans ce fichier, le bouton affiche un message de mise à jour). Peut être relancé sans risque. |
 
+| `maj-10-superviseur-et-suppression-compte.sql` | Rôle **Superviseur** (consulte la supervision, les montants, imprime les fiches et exporte, sans rien pouvoir modifier) ; bouton « Supprimer » dans « Modifier » d'un compte (onglet Équipe). Un compte qui a déjà saisi ou corrigé quelque chose ne peut pas être supprimé : il faut le désactiver | Après `maj-09`, **avant** de créer le premier compte superviseur. N'efface rien. L'app fonctionne avant et après (sans ce fichier, créer un superviseur ou supprimer un compte affiche un message de mise à jour). Peut être relancé sans risque. |
+
 Exécutez les fichiers dans l'ordre de leur numéro.
 
 `maj-02` est protégé : s'il a déjà été exécuté, il s'arrête avec un message sans rien effacer. Avant chaque mise à jour de la base, faites par précaution un export Excel du mois en cours (onglet **Supervision**).
@@ -123,7 +125,7 @@ Pour essayer une nouvelle version sur l'ordinateur avant de la publier, sans tou
 
 1. Dans le dossier `outils`, clic droit sur `serveur-local.ps1` → **Exécuter avec PowerShell**. Laissez la fenêtre ouverte.
 2. Ouvrez **http://localhost:8080/?demo** dans le navigateur.
-3. Choisissez « responsable » ou « chef d'équipe ». Les données sont fictives et restent dans ce navigateur. Le bouton **Réinitialiser la démo** les remet à zéro.
+3. Choisissez « responsable », « chef d'équipe » ou « superviseur ». Les données sont fictives et restent dans ce navigateur. Le bouton **Réinitialiser la démo** les remet à zéro.
 
 Sans `?demo` dans l'adresse, la version locale se connecte à la vraie base.
 
@@ -144,14 +146,14 @@ L'app s'ouvre alors en plein écran avec l'icône du radis, et la personne reste
 
 ## Qui peut faire quoi
 
-| | Chef d'équipe | Responsable |
-|---|---|---|
-| Saisir les récoltes | Oui, aujourd'hui et les 7 jours précédents (heure de Paris) | Oui, jusqu'à aujourd'hui (pas de date future) |
-| Voir le tableau de bord et exporter | Non | Oui |
-| Corriger ou supprimer une saisie | Non (il peut refaire la saisie du jour) | Oui |
-| Gérer saisonniers et produits | Non | Oui |
-| Voir les prix, le SMIC et les montants | Non | Oui |
-| Créer des comptes, changer les mots de passe | Non | Oui |
+| | Chef d'équipe | Superviseur | Responsable |
+|---|---|---|---|
+| Saisir les récoltes | Oui, aujourd'hui et les 7 jours précédents (heure de Paris) | Non | Oui, jusqu'à aujourd'hui (pas de date future) |
+| Voir le tableau de bord, imprimer les fiches, exporter | Non | Oui (lecture seule) | Oui |
+| Corriger ou supprimer une saisie | Non (il peut refaire la saisie du jour) | Non | Oui |
+| Gérer saisonniers et produits | Non | Non | Oui |
+| Voir les prix, le SMIC et les montants | Non | Oui | Oui |
+| Créer, modifier, supprimer des comptes, changer les mots de passe | Non | Non | Oui |
 
 Ces règles sont appliquées par la base de données elle-même, pas seulement par l'affichage.
 

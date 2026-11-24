@@ -14,7 +14,8 @@ function seed(){
   let r=12345;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
   const db={_id:1000,
     profils:[{id:"demo-resp",identifiant:"admin",nom:"Responsable (démo)",role:"responsable",actif:true},
-             {id:"demo-chef",identifiant:"julien",nom:"Julien M. (démo)",role:"chef",actif:true}],
+             {id:"demo-chef",identifiant:"julien",nom:"Julien M. (démo)",role:"chef",actif:true},
+             {id:"demo-sup",identifiant:"sylvie",nom:"Sylvie D. (démo)",role:"superviseur",actif:true}],
     invitations:[],
     saisonniers:[["COSTA","Maria"],["DUBOIS","Marc"],["MARTINS","Rui"],["PEREIRA","Ana"],["SILVA","João"],["SOUSA","Paulo"],["FERREIRA","Inês"]]
       .map(([nom,prenom],i)=>({id:i+1,nom,prenom,actif:i<6})),
@@ -53,6 +54,8 @@ let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!db||!db.presences||!db.legumes.length||db.legumes[0].bottes_par_colis==null||(db.recoltes[0]&&db.recoltes[0].periode==null))db=seed();
 if(!db.journal_saisies)db.journal_saisies=[]; /* imite maj-07 */
+/* imite maj-10 : un compte superviseur dans les démos déjà enregistrées */
+if(!db.profils.some(p=>p.id==="demo-sup"))db.profils.push({id:"demo-sup",identifiant:"sylvie",nom:"Sylvie D. (démo)",role:"superviseur",actif:true});
 /* imite maj-06 : bottes par colis datées dans les tarifs */
 for(const t of db.tarifs)if(t.bottes_par_colis==null){const l=db.legumes.find(x=>x.id==t.legume_id);t.bottes_par_colis=l&&l.mode==="colis"?l.bottes_par_colis:1}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
@@ -100,14 +103,15 @@ class Q{
   run(){
     if(!uid())return err("permission denied");
     const t=this.t,rows=db[t];if(!rows)return err("table inconnue "+t);
-    const isResp=role()==="responsable";
+    const isResp=role()==="responsable",isSup=role()==="superviseur";
     if(!role())return err("permission denied");
     const match=rows.filter(r=>this.f.every(fn=>fn(r)));
     if(this.op==="select"){
       let out=match;
-      if(PRIVATE.includes(t)&&!isResp)out=[];
-      if(t==="profils"&&!isResp)out=out.filter(r=>r.id===uid());
-      if((t==="recoltes"||t==="presences")&&!isResp)out=out.filter(r=>r.date>=daysAgo(7));
+      /* superviseur (maj-10) : lit les saisies, les prix, le SMIC et les comptes, comme le responsable */
+      if(PRIVATE.includes(t)&&!isResp&&!(isSup&&(t==="tarifs"||t==="smic")))out=[];
+      if(t==="profils"&&!isResp&&!isSup)out=out.filter(r=>r.id===uid());
+      if((t==="recoltes"||t==="presences")&&!isResp&&!isSup)out=out.filter(r=>r.date>=daysAgo(7));
       out=out.slice().sort((a,b)=>{for(const [c,asc] of this.ord){const k=asc?1:-1;if(a[c]<b[c])return -k;if(a[c]>b[c])return k}return 0});
       if(this.rng)out=out.slice(this.rng[0],this.rng[1]+1);
       out=JSON.parse(JSON.stringify(out));
@@ -186,6 +190,15 @@ function corrigerJournee({p_date,p_saisonnier,p_matin,p_am}){
   for(const x of args)demiJournee(x);
   return {data:null,error:null};
 }
+/* imite supprimer_compte (maj-10) : refusé si la personne a saisi ou corrigé quelque chose */
+function supprimerCompte({p_user}){
+  if(role()!=="responsable")return err("Réservé au responsable");
+  if(p_user===uid())return err("Vous ne pouvez pas supprimer votre propre compte");
+  if(!db.profils.some(p=>p.id===p_user))return err("Compte introuvable");
+  const hit=r=>r.saisi_par===p_user||r.corrige_par===p_user;
+  if(db.recoltes.some(hit)||db.presences.some(hit))return err("Compte avec des saisies : suppression impossible, désactivez-le");
+  db.profils=db.profils.filter(p=>p.id!==p_user);save();return {data:null,error:null};
+}
 /* imite effacer_journee (maj-06) */
 function effacerJournee({p_date,p_saisonnier}){
   if(role()!=="responsable")return err("Réservé au responsable");
@@ -203,6 +216,7 @@ window.GUIDAL_DEMO={
     if(name==="enregistrer_demi_journee")return demiJournee(args);
     if(name==="corriger_journee")return corrigerJournee(args);
     if(name==="effacer_journee")return effacerJournee(args);
+    if(name==="supprimer_compte")return supprimerCompte(args);
     if(role()!=="responsable")return err("Réservé au responsable");
     if(name==="changer_identifiant"){const p=db.profils.find(x=>x.id===args.p_user);if(p){p.identifiant=args.p_ident;save()}return {data:null,error:null}}
     return {data:null,error:null}},

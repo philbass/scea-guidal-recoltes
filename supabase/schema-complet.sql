@@ -3,7 +3,7 @@
 --  À coller en une seule fois dans Supabase > SQL Editor > New query > Run.
 --
 --  Ce fichier donne directement la base à jour (équivalent de schema.sql suivi
---  de maj-01 à maj-09). Pour une base DÉJÀ installée, ne l'utilisez pas :
+--  de maj-01 à maj-10). Pour une base DÉJÀ installée, ne l'utilisez pas :
 --  exécutez seulement les fichiers maj-0N qui manquent.
 -- =====================================================================
 
@@ -19,16 +19,16 @@ begin;
 create table if not exists public.invitations (
   identifiant text primary key check (identifiant ~ '^[a-z0-9._-]{2,40}$'),
   nom         text not null,
-  role        text not null check (role in ('chef', 'responsable')),
+  role        text not null constraint invitations_role_check check (role in ('chef', 'responsable', 'superviseur')),
   created_at  timestamptz not null default now()
 );
 
--- Utilisateurs de l'application (chefs d'équipe et responsables)
+-- Utilisateurs de l'application (chefs d'équipe, superviseurs et responsables)
 create table if not exists public.profils (
   id          uuid primary key references auth.users (id) on delete cascade,
   identifiant text not null unique,
   nom         text not null,
-  role        text not null check (role in ('chef', 'responsable')),
+  role        text not null constraint profils_role_check check (role in ('chef', 'responsable', 'superviseur')),
   actif       boolean not null default true,
   created_at  timestamptz not null default now()
 );
@@ -123,7 +123,7 @@ create index if not exists journal_saisies_jour_idx on public.journal_saisies (d
 -- 2. Fonctions
 -- ---------------------------------------------------------------------
 
--- Rôle de la personne connectée ('chef', 'responsable' ou null si compte inactif / inconnu)
+-- Rôle de la personne connectée ('chef', 'superviseur', 'responsable' ou null si compte inactif / inconnu)
 create or replace function public.mon_role()
 returns text language sql stable security definer set search_path = public as $$
   select role from public.profils where id = auth.uid() and actif
@@ -368,6 +368,28 @@ begin
   delete from public.presences where date = p_date and saisonnier_id = p_saisonnier;
 end $$;
 
+-- Le responsable supprime un compte de l'équipe (refusé si la personne a saisi ou corrigé quelque chose)
+create or replace function public.supprimer_compte(p_user uuid)
+returns void language plpgsql security definer set search_path = public, auth as $$
+begin
+  if coalesce(public.mon_role(), '') <> 'responsable' then
+    raise exception 'Réservé au responsable';
+  end if;
+  if p_user = auth.uid() then
+    raise exception 'Vous ne pouvez pas supprimer votre propre compte';
+  end if;
+  if not exists (select 1 from public.profils where id = p_user) then
+    raise exception 'Compte introuvable';
+  end if;
+  if exists (select 1 from public.recoltes  where saisi_par = p_user or corrige_par = p_user)
+     or exists (select 1 from public.presences where saisi_par = p_user or corrige_par = p_user) then
+    raise exception 'Compte avec des saisies : suppression impossible, désactivez-le';
+  end if;
+  delete from auth.users where id = p_user;
+end $$;
+
+revoke all on function public.supprimer_compte(uuid) from public, anon;
+grant execute on function public.supprimer_compte(uuid) to authenticated;
 revoke all on function public.changer_identifiant(uuid, text) from public, anon;
 grant execute on function public.changer_identifiant(uuid, text) to authenticated;
 revoke all on function public.changer_mot_de_passe(uuid, text) from public, anon;
@@ -383,6 +405,8 @@ grant execute on function public.effacer_journee(date, bigint) to authenticated;
 -- 3. Droits d'accès (Row Level Security)
 --    chef        : lit les listes, saisit aujourd'hui et les 7 jours précédents,
 --                  ne voit jamais les prix, le SMIC, les montants ni le journal
+--    superviseur : lit tout ce qu'affiche la supervision (saisies, prix, SMIC,
+--                  montants, noms des comptes), ne modifie rien
 --    responsable : tout
 -- ---------------------------------------------------------------------
 grant usage on schema public to authenticated;
@@ -406,7 +430,7 @@ create policy "invitations_responsable" on public.invitations for all to authent
 
 drop policy if exists "profils_lecture" on public.profils;
 create policy "profils_lecture" on public.profils for select to authenticated
-  using (id = auth.uid() or public.mon_role() = 'responsable');
+  using (id = auth.uid() or public.mon_role() in ('responsable', 'superviseur'));
 drop policy if exists "profils_modif" on public.profils;
 create policy "profils_modif" on public.profils for update to authenticated
   using (public.mon_role() = 'responsable') with check (public.mon_role() = 'responsable');
@@ -442,14 +466,20 @@ create policy "saisonniers_suppression" on public.saisonniers for delete to auth
 drop policy if exists "tarifs_responsable" on public.tarifs;
 create policy "tarifs_responsable" on public.tarifs for all to authenticated
   using (public.mon_role() = 'responsable') with check (public.mon_role() = 'responsable');
+drop policy if exists "tarifs_lecture_superviseur" on public.tarifs;
+create policy "tarifs_lecture_superviseur" on public.tarifs for select to authenticated
+  using (public.mon_role() = 'superviseur');
 
 drop policy if exists "smic_responsable" on public.smic;
 create policy "smic_responsable" on public.smic for all to authenticated
   using (public.mon_role() = 'responsable') with check (public.mon_role() = 'responsable');
+drop policy if exists "smic_lecture_superviseur" on public.smic;
+create policy "smic_lecture_superviseur" on public.smic for select to authenticated
+  using (public.mon_role() = 'superviseur');
 
 drop policy if exists "recoltes_lecture" on public.recoltes;
 create policy "recoltes_lecture" on public.recoltes for select to authenticated
-  using (public.mon_role() = 'responsable'
+  using (public.mon_role() in ('responsable', 'superviseur')
          or (public.mon_role() = 'chef' and date >= public.jour_paris() - 7));
 drop policy if exists "recoltes_ajout" on public.recoltes;
 create policy "recoltes_ajout" on public.recoltes for insert to authenticated
@@ -468,7 +498,7 @@ create policy "recoltes_suppression" on public.recoltes for delete to authentica
 
 drop policy if exists "presences_lecture" on public.presences;
 create policy "presences_lecture" on public.presences for select to authenticated
-  using (public.mon_role() = 'responsable'
+  using (public.mon_role() in ('responsable', 'superviseur')
          or (public.mon_role() = 'chef' and date >= public.jour_paris() - 7));
 drop policy if exists "presences_ajout" on public.presences;
 create policy "presences_ajout" on public.presences for insert to authenticated
