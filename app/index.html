@@ -1066,7 +1066,7 @@ function viewProduits(){
           ${HAS_BPC()&&S.form["el-mode"]==="colis"?`<label class="f">Bottes par colis<input id="el-bpc" data-keep type="number" inputmode="numeric" min="1" step="1" value="${F("el-bpc")}" required></label>`:""}
           <label class="f">Nouveau prix (€ / ${S.form["el-mode"]==="colis"?"botte":S.form["el-mode"]==="heure"?"heure":"unité"})<input id="el-prix" data-keep type="number" inputmode="decimal" min="0" step="0.000001" value="${F("el-prix")}" placeholder="inchangé"></label>
           <label class="f">${HAS_TBPC?"Prix et bottes à partir du":"Prix à partir du"}<input id="el-depuis" data-keep type="date" value="${F("el-depuis")}"></label>
-          <div class="row" style="gap:8px"><button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button></div>
+          <div class="row" style="gap:8px"><button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button><button type="button" class="btn sm danger" data-act="del-l">Supprimer</button></div>
           <p class="muted" style="font-size:.8rem;grid-column:1/-1">${hist?"Historique des prix : "+esc(hist)+". ":"Aucun prix pour l'instant : le premier prix s'appliquera aussi aux saisies passées. "}Un nouveau prix${HAS_TBPC?" ou un nouveau nombre de bottes par colis":""} ne change pas les jours avant sa date « À partir du ».${l.mode!==S.form["el-mode"]?" <b>Le mode de paie ne peut changer que si le produit n'a encore aucune saisie.</b>":""}</p>
         </form></td></tr>`;
       }
@@ -1441,6 +1441,21 @@ async function createAccount(){
   }catch(e){toast(/already registered/i.test(e.message||"")?"Cet identifiant existe déjà.":/Database error saving new user|Invitation/i.test(e.message||"")?"La base a refusé la création du compte (invitation absente ou expirée). Réessayez.":errMsg(e),true)}
   S.form._busy=false;render();
 }
+/* suppression d'un produit (maj-09) : seulement s'il n'a aucune saisie, pour ne pas fausser la paie */
+const PROD_SAISIES="Ce produit a déjà des saisies : il ne peut pas être supprimé (la paie passée serait faussée). Utilisez plutôt « Masquer ».";
+async function delLegume(btn){
+  const E=S.editCfg;const l=E&&legById(E.id);if(!l)return;
+  if(!btn.dataset.confirm){btn.dataset.confirm="1";btn.textContent="Confirmer : supprimer "+l.nom;return}
+  btn.disabled=true;btn.textContent="Suppression…";
+  const reset=()=>{btn.disabled=false;delete btn.dataset.confirm;btn.textContent="Supprimer"};
+  const c=await sb.from("recoltes").select("id").eq("legume_id",Number(l.id)).range(0,0);
+  if(c.error){reset();return toast(errMsg(c.error),true)}
+  if(c.data&&c.data.length){reset();return toast(PROD_SAISIES,true)}
+  const {data,error}=await sb.from("legumes").delete().eq("id",Number(l.id)).select("id");
+  if(error){reset();return toast(/foreign key|23503/i.test(error.message+" "+error.code)?PROD_SAISIES:errMsg(error),true)}
+  if(!data||!data.length){reset();return toast(MAJ("maj-09-suppression-produit.sql"),true)}
+  S.editCfg=null;toast(l.nom+" a été supprimé");await loadRef();render();
+}
 async function moveLegume(id,dir){
   const l=legById(id);if(!l)return;
   const grp=S.legumes.filter(x=>x.mode===l.mode);const i=grp.indexOf(l),j=i+dir;if(j<0||j>=grp.length)return;
@@ -1497,6 +1512,7 @@ document.addEventListener("click",async e=>{
     case "demo-reset":sb.reset();break;
     case "share":openShare();break;
     case "cfg-cancel":S.editCfg=null;render();break;
+    case "del-l":delLegume(t);break;
     case "back":closeFiche();break;
     case "flush":flushQueue();break;
     case "retry":S.netErr=false;S.booting=true;render();{const ss=S.session;S.session=null;onSession(ss)}break;

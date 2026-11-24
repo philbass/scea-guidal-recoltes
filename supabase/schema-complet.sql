@@ -3,7 +3,7 @@
 --  À coller en une seule fois dans Supabase > SQL Editor > New query > Run.
 --
 --  Ce fichier donne directement la base à jour (équivalent de schema.sql suivi
---  de maj-01 à maj-08). Pour une base DÉJÀ installée, ne l'utilisez pas :
+--  de maj-01 à maj-09). Pour une base DÉJÀ installée, ne l'utilisez pas :
 --  exécutez seulement les fichiers maj-0N qui manquent.
 -- =====================================================================
 
@@ -430,6 +430,10 @@ create policy "legumes_ajout" on public.legumes for insert to authenticated
 drop policy if exists "legumes_modif" on public.legumes;
 create policy "legumes_modif" on public.legumes for update to authenticated
   using (public.mon_role() = 'responsable') with check (public.mon_role() = 'responsable');
+-- maj-09 : suppression d'un produit (refusée par la base s'il a des saisies)
+drop policy if exists "legumes_suppression" on public.legumes;
+create policy "legumes_suppression" on public.legumes for delete to authenticated
+  using (public.mon_role() = 'responsable');
 
 drop policy if exists "saisonniers_suppression" on public.saisonniers;
 create policy "saisonniers_suppression" on public.saisonniers for delete to authenticated

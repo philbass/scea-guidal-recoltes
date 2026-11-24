@@ -130,6 +130,10 @@ class Q{
     }
     if(this.op==="delete"){
       for(const r of match)if(!chefDateOk(t,r.date))return err("permission denied");
+      /* imite maj-09 : un produit avec des saisies ne peut pas être supprimé ; ses tarifs partent avec lui */
+      if(t==="legumes"){const ids=match.map(r=>String(r.id));
+        if(db.recoltes.some(r=>ids.includes(String(r.legume_id))))return {data:null,error:{message:'update or delete on table "legumes" violates foreign key constraint "recoltes_legume_id_fkey" on table "recoltes"',code:"23503"}};
+        db.tarifs=db.tarifs.filter(r=>!ids.includes(String(r.legume_id)))}
       db[t]=rows.filter(r=>!match.includes(r));
       if(t==="saisonniers"){const ids=match.map(r=>String(r.id));for(const k of ["recoltes","presences"])db[k]=db[k].filter(r=>!ids.includes(String(r.saisonnier_id)))}
       save();return {data:this.ret?match.map(r=>({id:r.id})):null,error:null};
