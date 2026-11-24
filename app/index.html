@@ -384,6 +384,11 @@ const nf=new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2});
 const fmtN=n=>nf.format(n||0);
 const ef=new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"});
 const fmtE=n=>ef.format(n||0);
+/* prix (tarifs) : jusqu'à 6 décimales, toutes affichées (au moins 2) ; les montants restent au centime (fmtE) */
+const pf=new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",minimumFractionDigits:2,maximumFractionDigits:6});
+const fmtP=n=>pf.format(n||0);
+const r6=n=>Math.round((Number(n)||0)*1e6)/1e6;
+const tropDeDecimales=t=>/[.,]\d{7,}\s*$/.test(String(t||"").trim());
 const fmtDay=(s,loc)=>new Intl.DateTimeFormat(loc||"fr-FR",{weekday:"short",day:"numeric",month:"short"}).format(parse(s));
 const fmtLong=(s,loc)=>new Intl.DateTimeFormat(loc||"fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(parse(s));
 const fmtDate=s=>s===PRIX_ORIGINE?"toujours":new Intl.DateTimeFormat("fr-FR").format(parse(s));
@@ -1041,9 +1046,9 @@ function viewSaisonniers(){
 function priceCell(l){
   const p=priceAt(l.id,today());const fut=tarifsOf(l.id).find(t=>t.depuis>today());
   const n=bpc(l);
-  return (p==null?`<span class="badge warn">Prix à définir</span>`:`<span class="eur">${fmtE(p)}</span> <span class="muted">/ ${priceUnit(l)}</span>`)
-    +(l.mode==="colis"?`<div class="muted" style="font-size:.75rem">${n} ${n>1?"bottes":"botte"} par colis${p!=null?" · "+fmtE(p*n)+" le colis":""}</div>`:"")
-    +(fut?`<div class="muted" style="font-size:.75rem">${fmtE(fut.prix)} à partir du ${fmtDate(fut.depuis)}</div>`:"");
+  return (p==null?`<span class="badge warn">Prix à définir</span>`:`<span class="eur">${fmtP(p)}</span> <span class="muted">/ ${priceUnit(l)}</span>`)
+    +(l.mode==="colis"?`<div class="muted" style="font-size:.75rem">${n} ${n>1?"bottes":"botte"} par colis${p!=null?" · "+fmtP(r6(p*n))+" le colis":""}</div>`:"")
+    +(fut?`<div class="muted" style="font-size:.75rem">${fmtP(fut.prix)} à partir du ${fmtDate(fut.depuis)}</div>`:"");
 }
 function viewProduits(){
   const E=S.editCfg;
@@ -1053,13 +1058,13 @@ function viewProduits(){
     const head=`<tr><td colspan="6" class="grp">${MODE_LABEL[mode]} · ${ls.length} ${mode==="heure"?(ls.length>1?"tâches":"tâche"):(ls.length>1?"produits":"produit")}</td></tr>`;
     return head+ls.map((l,i)=>{
       if(E&&E.kind==="l"&&E.id===l.id){
-        const hist=tarifsOf(l.id).map(t=>`${fmtE(t.prix)}${l.mode==="colis"&&t.bpc?" ("+t.bpc+" bottes)":""} ${t.depuis===PRIX_ORIGINE?"(prix de départ)":"depuis le "+fmtDate(t.depuis)}`).join(" · ");
+        const hist=tarifsOf(l.id).map(t=>`${fmtP(t.prix)}${l.mode==="colis"&&t.bpc?" ("+t.bpc+" bottes)":""} ${t.depuis===PRIX_ORIGINE?"(prix de départ)":"depuis le "+fmtDate(t.depuis)}`).join(" · ");
         return `<tr><td colspan="6"><form id="form-el" data-id="${l.id}" class="inl">
           <label class="f">Nom (français)<input id="el-nom" data-keep value="${F("el-nom")}" required></label>
           <label class="f">Nom (portugais)<input id="el-nompt" data-keep value="${F("el-nompt")}"></label>
           <label class="f">Mode de paie${modeSel("el-mode",S.form["el-mode"])}</label>
           ${HAS_BPC()&&S.form["el-mode"]==="colis"?`<label class="f">Bottes par colis<input id="el-bpc" data-keep type="number" inputmode="numeric" min="1" step="1" value="${F("el-bpc")}" required></label>`:""}
-          <label class="f">Nouveau prix (€ / ${S.form["el-mode"]==="colis"?"botte":S.form["el-mode"]==="heure"?"heure":"unité"})<input id="el-prix" data-keep type="number" inputmode="decimal" min="0" step="0.001" value="${F("el-prix")}" placeholder="inchangé"></label>
+          <label class="f">Nouveau prix (€ / ${S.form["el-mode"]==="colis"?"botte":S.form["el-mode"]==="heure"?"heure":"unité"})<input id="el-prix" data-keep type="number" inputmode="decimal" min="0" step="0.000001" value="${F("el-prix")}" placeholder="inchangé"></label>
           <label class="f">${HAS_TBPC?"Prix et bottes à partir du":"Prix à partir du"}<input id="el-depuis" data-keep type="date" value="${F("el-depuis")}"></label>
           <div class="row" style="gap:8px"><button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button></div>
           <p class="muted" style="font-size:.8rem;grid-column:1/-1">${hist?"Historique des prix : "+esc(hist)+". ":"Aucun prix pour l'instant : le premier prix s'appliquera aussi aux saisies passées. "}Un nouveau prix${HAS_TBPC?" ou un nouveau nombre de bottes par colis":""} ne change pas les jours avant sa date « À partir du ».${l.mode!==S.form["el-mode"]?" <b>Le mode de paie ne peut changer que si le produit n'a encore aucune saisie.</b>":""}</p>
@@ -1086,7 +1091,7 @@ function viewProduits(){
           <label class="f">Nom (portugais)<input id="l-nompt" data-keep value="${F("l-nompt")}" placeholder="Alho-francês"></label>
           <label class="f">Mode de paie${modeSel("l-mode",S.form["l-mode"]||"colis")}</label>
           ${HAS_BPC()&&(S.form["l-mode"]||"colis")==="colis"?`<label class="f">Bottes par colis<input id="l-bpc" data-keep type="number" inputmode="numeric" min="1" step="1" value="${F("l-bpc")}" placeholder="25"></label>`:""}
-          <label class="f">Prix (€ / ${(S.form["l-mode"]||"colis")==="colis"?"botte":S.form["l-mode"]==="heure"?"heure":"unité"})<input id="l-prix" data-keep type="number" inputmode="decimal" min="0" step="0.001" value="${F("l-prix")}" placeholder="0,00"></label>
+          <label class="f">Prix (€ / ${(S.form["l-mode"]||"colis")==="colis"?"botte":S.form["l-mode"]==="heure"?"heure":"unité"})<input id="l-prix" data-keep type="number" inputmode="decimal" min="0" step="0.000001" value="${F("l-prix")}" placeholder="0,00"></label>
           <button class="btn primary">Ajouter</button>
         </form>
       </section>
@@ -1261,7 +1266,7 @@ function printFiche(sid){
     o.q+=q;if(pr==null)o.missing=true;else{o.m=r2(o.m+lineAmount(l,q,e.date));o.prices.add(pr);o.bpcs.add(bpcAt(l,e.date))}
   }
   const prodRows=S.legumes.filter(l=>prod[l.id]).map(l=>{const o=prod[l.id];const u=l.mode==="heure"?"h":MODE_UNIT[l.mode];
-    const pu=(o.missing?"à définir":o.prices.size===1?fmtE([...o.prices][0])+" / "+priceUnit(l):"variable")+(l.mode==="colis"?(o.bpcs.size===1?` × ${[...o.bpcs][0]} bottes`:" × bottes variables"):"");
+    const pu=(o.missing?"à définir":o.prices.size===1?fmtP([...o.prices][0])+" / "+priceUnit(l):"variable")+(l.mode==="colis"?(o.bpcs.size===1?` × ${[...o.bpcs][0]} bottes`:" × bottes variables"):"");
     return `<tr><td>${esc(l.nom)}</td><td>${MODE_LABEL[l.mode]}</td><td class="n">${fmtN(o.q)} ${l.mode==="heure"?"h":esc(unitShort(l.mode,o.q,"fr"))}</td><td class="n">${pu}</td><td class="n">${fmtE(o.m)}</td></tr>`}).join("");
   const days=ents.map(e=>{const h=e.h||{};return `<tr class="${isSun(e.date)?"sun":""}"><td>${esc(cap(fmtDay(e.date)))}</td><td>${h.xm?"Absent":halfDay(h.md,h.mf)}</td><td>${h.xa?"Absent":halfDay(h.ad,h.af)}</td><td class="n">${e.v.pres?fmtH(e.v.pres):"—"}</td><td>${esc(summary({q:e.q,h:null},"fr"))||"—"}</td><td class="n">${fmtE(e.v.total)}</td></tr>`}).join("");
   const tile=(v,l)=>`<div><b>${v}</b>${l}</div>`;
@@ -1355,7 +1360,7 @@ function exportRows(){
   }
   const tarifs=[["Produit","Portugais","Mode de paie","Prix (€ / botte, unité ou h)","Bottes par colis","Prix du colis (€)","À partir du"]];
   for(const l of S.legumes)for(const t of tarifsOf(l.id).slice().reverse()){const n=l.mode==="colis"?(t.bpc||bpcAt(l,t.depuis)):"";
-    tarifs.push([l.nom,l.nom_pt||"",MODE_LABEL[l.mode],t.prix,n,l.mode==="colis"?r2(t.prix*n):"",t.depuis===PRIX_ORIGINE?"":t.depuis])}
+    tarifs.push([l.nom,l.nom_pt||"",MODE_LABEL[l.mode],t.prix,n,l.mode==="colis"?r6(t.prix*n):"",t.depuis===PRIX_ORIGINE?"":t.depuis])}
   tarifs.push([]);tarifs.push(["SMIC horaire brut","","","Taux (€ / h)","","","À partir du"]);
   for(const s of S.smic.slice().sort((x,y)=>x.depuis.localeCompare(y.depuis)))tarifs.push(["SMIC","","",s.taux,"","",s.depuis]);
   return {paie,detail,tarifs,tag:S.period==="mois"?a.slice(0,7):a+"_"+b,a,b};
@@ -1445,9 +1450,17 @@ async function moveLegume(id,dir){
   const res=await Promise.all(ups);const er=res.find(r=>r.error);if(er)toast(errMsg(er.error),true);
   await loadRef();render();
 }
+/* sans maj-08, la base arrondit les prix à 3 décimales sans erreur : on compare après rechargement */
+function verifPrix(){
+  const x=S.prixEnvoye;S.prixEnvoye=null;if(!x)return true;
+  const t=S.tarifs.find(t=>t.lid===x.lid&&t.depuis===x.depuis);
+  if(t&&Math.abs(t.prix-x.prix)>1e-9){toast("Prix arrondi à "+fmtP(t.prix)+" par la base : elle doit être mise à jour. Exécutez le fichier supabase/maj-08-prix-6-decimales.sql, puis saisissez à nouveau ce prix.",true);return false}
+  return true;
+}
 function setPrice(lid,prix,depuis,nbBottes){
   if(!tarifsOf(lid).length)depuis=PRIX_ORIGINE;
   const row={legume_id:Number(lid),prix,depuis};
+  S.prixEnvoye={lid:String(lid),depuis,prix};
   if(HAS_TBPC){const l=legById(lid);row.bottes_par_colis=nbBottes||(l&&l.mode==="colis"?bpcAt(l,depuis):1)}
   return sb.from("tarifs").upsert(row,{onConflict:"legume_id,depuis"});
 }
@@ -1563,15 +1576,17 @@ document.addEventListener("submit",async e=>{
     case "form-s":{const nom=v("s-nom").trim(),prenom=v("s-prenom").trim();if(!nom||!prenom)return;
       if(await run(sb.from("saisonniers").insert({nom,prenom}),prenom+" "+nom+" ajouté(e)")){S.form["s-nom"]=S.form["s-prenom"]="";await loadRef();render()}break}
     case "form-l":{const nom=v("l-nom").trim(),nom_pt=v("l-nompt").trim()||null,mode=v("l-mode")||"colis",prixTxt=v("l-prix");if(!nom)return;
+      if(tropDeDecimales(prixTxt))return toast("Prix : 6 chiffres au maximum après la virgule.",true);
       const ordre=MODES.indexOf(mode)*100+S.legumes.filter(l=>l.mode===mode).length+1;
       const row={nom,nom_pt,mode,ordre};if(HAS_BPC())row.bottes_par_colis=mode==="colis"?Math.max(1,Math.round(num(v("l-bpc"))||1)):1;
       if(!await run(sb.from("legumes").insert(row)))break;
       await loadRef();
       if(prixTxt!==""&&num(prixTxt)>=0){const l=S.legumes.filter(x=>x.nom===nom&&x.mode===mode).sort((a,b)=>b.id-a.id)[0];if(l)await run(setPrice(l.id,num(prixTxt),PRIX_ORIGINE,row.bottes_par_colis))}
-      toast(nom+" ajouté");S.form["l-nom"]=S.form["l-nompt"]=S.form["l-prix"]=S.form["l-bpc"]="";await loadRef();render();break}
+      S.form["l-nom"]=S.form["l-nompt"]=S.form["l-prix"]=S.form["l-bpc"]="";await loadRef();if(verifPrix())toast(nom+" ajouté");render();break}
     case "form-es":{const nom=v("es-nom").trim(),prenom=v("es-prenom").trim();if(!nom||!prenom)return;
       if(await run(sb.from("saisonniers").update({nom,prenom}).eq("id",Number(f.dataset.id)),"Saisonnier modifié")){await loadRef();render()}break}
     case "form-el":{const id=f.dataset.id,nom=v("el-nom").trim(),nom_pt=v("el-nompt").trim()||null,mode=v("el-mode"),prixTxt=v("el-prix"),depuis=v("el-depuis")||today();if(!nom)return;
+      if(tropDeDecimales(prixTxt))return toast("Prix : 6 chiffres au maximum après la virgule.",true);
       const l=legById(id);if(!l)return;
       /* changer le mode de paie changerait la paie de toutes les saisies passées : interdit dès qu'il y en a */
       if(l.mode!==mode){const c=await sb.from("recoltes").select("id").eq("legume_id",Number(id)).range(0,0);
@@ -1589,7 +1604,7 @@ document.addEventListener("submit",async e=>{
         const prix=prixTxt!==""?num(prixTxt):priceAt(id,depuis);
         if(prix==null)return toast("Indiquez d'abord un prix pour ce produit.",true);
         if(!await run(setPrice(id,prix,depuis,mode==="colis"?newBpc:null)))break}
-      toast(prixTxt!==""||bpcChange?"Produit et tarif enregistrés":"Produit modifié");S.editCfg=null;await loadRef();render();break}
+      S.editCfg=null;await loadRef();if(verifPrix())toast(prixTxt!==""||bpcChange?"Produit et tarif enregistrés":"Produit modifié");render();break}
     case "form-smic":{const taux=Number(v("sm-taux")),depuis=v("sm-depuis");if(!(taux>0)||!depuis)return toast("Indiquez un taux et une date.",true);
       if(await run(sb.from("smic").upsert({depuis,taux},{onConflict:"depuis"}),"SMIC enregistré")){S.form["sm-taux"]="";await loadRef();render()}break}
     case "form-u":createAccount();break;

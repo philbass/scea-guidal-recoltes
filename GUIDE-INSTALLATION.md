@@ -109,6 +109,8 @@ Certaines évolutions de l'app demandent d'ajouter une fonction dans Supabase. L
 
 | `maj-07-journal.sql` | Journal des modifications : chaque saisie, correction ou suppression est notée (quand, par qui, avant / après), visible par le responsable dans « Corriger la saisie » | Après `maj-06`. N'efface rien. L'app fonctionne avant et après. Peut être relancé sans risque. |
 
+| `maj-08-prix-6-decimales.sql` | Prix des produits avec jusqu'à 6 chiffres après la virgule (ex. 0,123456 €), tous affichés | Après `maj-07`. N'efface rien. L'app fonctionne avant et après, mais sans ce fichier la base arrondit les nouveaux prix à 3 décimales (l'app le signale). Peut être relancé sans risque. |
+
 Exécutez les fichiers dans l'ordre de leur numéro.
 
 `maj-02` est protégé : s'il a déjà été exécuté, il s'arrête avec un message sans rien effacer. Avant chaque mise à jour de la base, faites par précaution un export Excel du mois en cours (onglet **Supervision**).

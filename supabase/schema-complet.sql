@@ -3,7 +3,7 @@
 --  À coller en une seule fois dans Supabase > SQL Editor > New query > Run.
 --
 --  Ce fichier donne directement la base à jour (équivalent de schema.sql suivi
---  de maj-01 à maj-07). Pour une base DÉJÀ installée, ne l'utilisez pas :
+--  de maj-01 à maj-08). Pour une base DÉJÀ installée, ne l'utilisez pas :
 --  exécutez seulement les fichiers maj-0N qui manquent.
 -- =====================================================================
 
@@ -71,7 +71,7 @@ create index if not exists recoltes_date_idx on public.recoltes (date);
 create table if not exists public.tarifs (
   id               bigint generated always as identity primary key,
   legume_id        bigint not null references public.legumes (id) on delete cascade,
-  prix             numeric(10, 3) not null check (prix >= 0),
+  prix             numeric(12, 6) not null check (prix >= 0),
   depuis           date not null,
   bottes_par_colis integer check (bottes_par_colis > 0),
   unique (legume_id, depuis)
