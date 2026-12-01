@@ -256,6 +256,29 @@ td .btn.sm,td .btn.ico{min-height:40px}
   .pf-sign div{border-top:1px solid #999;padding-top:4px;height:64px;font-size:8.5pt;color:#555}
   .pf tr{break-inside:avoid}
 }
+/* Fiche compacte : tient sur une page A4 pour un mois complet (chiffres en bandeau, une ligne par jour) */
+@media print{
+  @page{size:A4;margin:9mm 10mm}
+  #printzone{font-size:9pt}
+  .pf h1{font-size:16pt}
+  .pf h2{font-size:10.5pt;margin:9px 0 3px}
+  .pf-head{padding-bottom:5px;border-bottom-width:2px}
+  .pf-who{font-size:10pt;line-height:1.3}
+  .pf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;margin-top:7px}
+  .pf-tiles div{padding:3px 6px;font-size:7pt;border-radius:4px}
+  .pf-tiles b{font-size:11pt;font-family:var(--body);font-weight:700}
+  .pf-tiles div.m{background:#F2EFE6!important;border-color:#1E4736;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pf-tiles div.t{background:#1E4736!important;color:#F2EFE6;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pf-tiles div.t b{color:#fff}
+  .pf table{font-size:8pt}
+  .pf th,.pf td{padding:2px 4px;line-height:1.25}
+  .pf th{font-size:6.5pt}
+  .pf td.nw,.pf th.nw{white-space:nowrap}
+  .pf td.re{font-size:7.5pt}
+  .pf-alert{padding:3px 6px;margin-top:5px;font-size:8pt}
+  .pf-sign{margin-top:12px;gap:20px}
+  .pf-sign div{height:42px}
+}
 </style>
 </head>
 <body>
@@ -1289,26 +1312,21 @@ function printFiche(sid){
   const prodRows=S.legumes.filter(l=>prod[l.id]).map(l=>{const o=prod[l.id];const u=l.mode==="heure"?"h":MODE_UNIT[l.mode];
     const pu=(o.missing?"à définir":o.prices.size===1?fmtP([...o.prices][0])+" / "+priceUnit(l):"variable")+(l.mode==="colis"?(o.bpcs.size===1?` × ${[...o.bpcs][0]} bottes`:" × bottes variables"):"");
     return `<tr><td>${esc(l.nom)}</td><td>${MODE_LABEL[l.mode]}</td><td class="n">${fmtN(o.q)} ${l.mode==="heure"?"h":esc(unitShort(l.mode,o.q,"fr"))}</td><td class="n">${pu}</td><td class="n">${fmtE(o.m)}</td></tr>`}).join("");
-  const days=ents.map(e=>{const h=e.h||{};return `<tr class="${isSun(e.date)?"sun":""}"><td>${esc(cap(fmtDay(e.date)))}</td><td>${h.xm?"Absent":halfDay(h.md,h.mf)}</td><td>${h.xa?"Absent":halfDay(h.ad,h.af)}</td><td class="n">${e.v.pres?fmtH(e.v.pres):"—"}</td><td>${esc(summary({q:e.q,h:null},"fr"))||"—"}</td><td class="n">${fmtE(e.v.total)}</td></tr>`}).join("");
-  const tile=(v,l)=>`<div><b>${v}</b>${l}</div>`;
+  const dd=d=>new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"2-digit"}).format(parse(d)).replace(".","");
+  const days=ents.map(e=>{const h=e.h||{};return `<tr class="${isSun(e.date)?"sun":""}"><td class="nw">${esc(cap(dd(e.date)))}</td><td class="nw">${h.xm?"Absent":halfDay(h.md,h.mf)}</td><td class="nw">${h.xa?"Absent":halfDay(h.ad,h.af)}</td><td class="n nw">${e.v.pres?fmtH(e.v.pres):"—"}</td><td class="re">${esc(summary({q:e.q,h:null},"fr"))||"—"}</td><td class="n nw">${fmtE(e.v.total)}</td></tr>`}).join("");
+  const tile=(v,l,c)=>`<div class="${c||""}"><b>${v}</b>${l}</div>`;
   document.getElementById("printzone").innerHTML=`<div class="pf">
     <div class="pf-head"><div><div class="pf-tag">SCEA Guidal · Bouafle</div><h1>Fiche de travail</h1></div>
-      <div class="pf-who"><b>${esc(fullName(p))}</b><br><span>${esc(cap(periodLabel()))}</span><br><span class="pf-small">du ${esc(fmtDate(a))} au ${esc(fmtDate(b))}</span></div></div>
-    <div class="pf-tiles">${tile(r.days.size,"jours travaillés")}${tile(fmtH(r.pres),"de présence")}${tile(fmtN(r.colis),"colis")}${r.unites?tile(fmtN(r.unites),"unités"):""}${tile(fmtH(r.hh),"à l'heure")}${r.abs?tile(r.abs,"demi-journées d'absence"):""}${tile(fmtE(r.total),"total")}</div>
-    <h2>Montants</h2>
-    <table><tbody>
-      <tr><td>Travail à la tâche (colis et unités)</td><td class="n">${fmtE(r.tache)}</td></tr>
-      <tr><td>Travail à l'heure</td><td class="n">${fmtE(r.heure)}</td></tr>
-      <tr class="tot"><td>Total</td><td class="n">${fmtE(r.total)}</td></tr>
-      ${r.smicMin?`<tr><td class="pf-small">Minimum SMIC pour ${esc(fmtH(r.hh))} de travail à l'heure</td><td class="n pf-small">${fmtE(r.smicMin)}</td></tr>`:""}
-    </tbody></table>
+      <div class="pf-who"><b>${esc(fullName(p))}</b> · ${esc(cap(periodLabel()))}<br><span class="pf-small">du ${esc(fmtDate(a))} au ${esc(fmtDate(b))}</span></div></div>
+    <div class="pf-tiles">${tile(r.days.size,"jours travaillés")}${tile(fmtH(r.pres),"de présence")}${r.colis?tile(fmtN(r.colis),"colis"):""}${r.unites?tile(fmtN(r.unites),"unités"):""}${r.hh?tile(fmtH(r.hh),"à l'heure"):""}${r.abs?tile(r.abs,"½ j. d'absence"):""}${tile(fmtE(r.tache),"à la tâche","m")}${tile(fmtE(r.heure),"à l'heure","m")}${tile(fmtE(r.total),"total","t")}</div>
+    ${r.smicMin?`<div class="pf-small" style="margin-top:3px">Minimum SMIC pour ${esc(fmtH(r.hh))} de travail à l'heure : ${fmtE(r.smicMin)}</div>`:""}
     ${r.alert?`<div class="pf-alert">⚠ Le montant du travail à l'heure est inférieur au minimum SMIC (${fmtE(r.smicMin)}).</div>`:""}
     ${A.missing&&ents.some(e=>e.v.missing)?`<div class="pf-alert">Certains prix ne sont pas définis : montants incomplets.</div>`:""}
     ${prodRows?`<h2>Par produit</h2><table><thead><tr><th>Produit</th><th>Mode de paie</th><th class="n">Quantité</th><th class="n">Prix</th><th class="n">Montant</th></tr></thead><tbody>${prodRows}</tbody></table>`:""}
-    <h2>Par jour</h2><table><thead><tr><th>Date</th><th>Matin</th><th>Après-midi</th><th class="n">Présence</th><th>Réalisé</th><th class="n">Montant</th></tr></thead><tbody>${days}</tbody>
-      <tfoot><tr class="tot"><td>Total</td><td></td><td></td><td class="n">${fmtH(r.pres)}</td><td></td><td class="n">${fmtE(r.total)}</td></tr></tfoot></table>
+    <h2>Par jour</h2><table><thead><tr><th class="nw">Date</th><th class="nw">Matin</th><th class="nw">Après-midi</th><th class="n nw">Prés.</th><th>Réalisé</th><th class="n">Montant</th></tr></thead><tbody>${days}</tbody>
+      <tfoot><tr class="tot"><td>Total</td><td></td><td></td><td class="n nw">${fmtH(r.pres)}</td><td></td><td class="n nw">${fmtE(r.total)}</td></tr></tfoot></table>
     <div class="pf-sign"><div>Signature du saisonnier</div><div>Signature du responsable</div></div>
-    <div class="pf-small" style="margin-top:10px">Édité le ${esc(new Intl.DateTimeFormat("fr-FR",{dateStyle:"long",timeStyle:"short"}).format(new Date()))} par ${esc(S.profil.nom)}</div>
+    <div class="pf-small" style="margin-top:4px">Édité le ${esc(new Intl.DateTimeFormat("fr-FR",{dateStyle:"long",timeStyle:"short"}).format(new Date()))} par ${esc(S.profil.nom)}</div>
   </div>`;
   window.print();
 }
