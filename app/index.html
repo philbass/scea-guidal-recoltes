@@ -258,8 +258,10 @@ td .btn.sm,td .btn.ico{min-height:40px}
 }
 /* Fiche compacte : tient sur une page A4 pour un mois complet (chiffres en bandeau, une ligne par jour) */
 @media print{
-  @page{size:A4;margin:9mm 10mm}
-  #printzone{font-size:9pt}
+  /* marge de page à 0 : le navigateur n'imprime plus son en-tête ni son pied de page (lien de l'app, date, titre) ;
+     la marge est recréée à l'intérieur de la fiche, et répétée sur chaque page si la fiche en déborde */
+  @page{size:A4;margin:0}
+  #printzone{font-size:9pt;padding:9mm 10mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
   .pf h1{font-size:16pt}
   .pf h2{font-size:10.5pt;margin:9px 0 3px}
   .pf-head{padding-bottom:5px;border-bottom-width:2px}
