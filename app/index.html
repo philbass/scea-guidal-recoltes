@@ -276,7 +276,9 @@ td .btn.sm,td .btn.ico{min-height:40px}
   .pf th,.pf td{padding:2px 4px;line-height:1.25}
   .pf th{font-size:6.5pt}
   .pf td.nw,.pf th.nw{white-space:nowrap}
-  .pf td.re{font-size:7.5pt}
+  /* colonne Réalisé : police réduite, et chaque élément (« 3,5 h binage ») reste d'un seul tenant : plus de « h » seul à la ligne */
+  .pf td.re{font-size:6.8pt;line-height:1.2}
+  .pf td.re .it{white-space:nowrap}
   .pf-alert{padding:3px 6px;margin-top:5px;font-size:8pt}
   .pf-sign{margin-top:12px;gap:20px}
   .pf-sign div{height:42px}
@@ -1315,7 +1317,7 @@ function printFiche(sid){
     const pu=(o.missing?"à définir":o.prices.size===1?fmtP([...o.prices][0])+" / "+priceUnit(l):"variable")+(l.mode==="colis"?(o.bpcs.size===1?` × ${[...o.bpcs][0]} bottes`:" × bottes variables"):"");
     return `<tr><td>${esc(l.nom)}</td><td>${MODE_LABEL[l.mode]}</td><td class="n">${fmtN(o.q)} ${l.mode==="heure"?"h":esc(unitShort(l.mode,o.q,"fr"))}</td><td class="n">${pu}</td><td class="n">${fmtE(o.m)}</td></tr>`}).join("");
   const dd=d=>new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"2-digit"}).format(parse(d)).replace(".","");
-  const days=ents.map(e=>{const h=e.h||{};return `<tr class="${isSun(e.date)?"sun":""}"><td class="nw">${esc(cap(dd(e.date)))}</td><td class="nw">${h.xm?"Absent":halfDay(h.md,h.mf)}</td><td class="nw">${h.xa?"Absent":halfDay(h.ad,h.af)}</td><td class="n nw">${e.v.pres?fmtH(e.v.pres):"—"}</td><td class="re">${esc(summary({q:e.q,h:null},"fr"))||"—"}</td><td class="n nw">${fmtE(e.v.total)}</td></tr>`}).join("");
+  const days=ents.map(e=>{const h=e.h||{};return `<tr class="${isSun(e.date)?"sun":""}"><td class="nw">${esc(cap(dd(e.date)))}</td><td class="nw">${h.xm?"Absent":halfDay(h.md,h.mf)}</td><td class="nw">${h.xa?"Absent":halfDay(h.ad,h.af)}</td><td class="n nw">${e.v.pres?fmtH(e.v.pres):"—"}</td><td class="re">${summary({q:e.q,h:null},"fr").split(" · ").filter(Boolean).map(x=>`<span class="it">${esc(x)}</span>`).join(" · ")||"—"}</td><td class="n nw">${fmtE(e.v.total)}</td></tr>`}).join("");
   const tile=(v,l,c)=>`<div class="${c||""}"><b>${v}</b>${l}</div>`;
   document.getElementById("printzone").innerHTML=`<div class="pf">
     <div class="pf-head"><div><div class="pf-tag">SCEA Guidal · Bouafle</div><h1>Fiche de travail</h1></div>
