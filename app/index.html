@@ -266,9 +266,10 @@ td .btn.sm,td .btn.ico{min-height:40px}
   .pf h2{font-size:10.5pt;margin:9px 0 3px}
   .pf-head{padding-bottom:5px;border-bottom-width:2px}
   .pf-who{font-size:10pt;line-height:1.3}
-  .pf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;margin-top:7px}
-  .pf-tiles div{padding:3px 6px;font-size:7pt;border-radius:4px}
-  .pf-tiles b{font-size:11pt;font-family:var(--body);font-weight:700}
+  /* cases des chiffres : chaque case prend au moins la largeur de son chiffre (« 1 360,89 € » ne déborde plus) */
+  .pf-tiles{display:flex;gap:4px;margin-top:7px}
+  .pf-tiles div{flex:1 1 0;min-width:max-content;padding:3px 5px;font-size:6.5pt;border-radius:4px}
+  .pf-tiles b{font-size:9.5pt;font-family:var(--body);font-weight:700;white-space:nowrap}
   .pf-tiles div.m{background:#F2EFE6!important;border-color:#1E4736;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pf-tiles div.t{background:#1E4736!important;color:#F2EFE6;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pf-tiles div.t b{color:#fff}
