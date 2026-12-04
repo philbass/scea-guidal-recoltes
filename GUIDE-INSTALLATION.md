@@ -115,6 +115,8 @@ Certaines évolutions de l'app demandent d'ajouter une fonction dans Supabase. L
 
 | `maj-10-superviseur-et-suppression-compte.sql` | Rôle **Superviseur** (consulte la supervision, les montants, imprime les fiches et exporte, sans rien pouvoir modifier) ; bouton « Supprimer » dans « Modifier » d'un compte (onglet Équipe). Un compte qui a déjà saisi ou corrigé quelque chose ne peut pas être supprimé : il faut le désactiver | Après `maj-09`, **avant** de créer le premier compte superviseur. N'efface rien. L'app fonctionne avant et après (sans ce fichier, créer un superviseur ou supprimer un compte affiche un message de mise à jour). Peut être relancé sans risque. |
 
+| `maj-11-saisie-anticipee.sql` | **Saisie à l'avance** : on peut saisir une demi-journée jusqu'à 7 jours après aujourd'hui (par exemple pour le lendemain), pour le chef d'équipe comme pour le responsable | Après `maj-10`. N'efface rien. L'app fonctionne avant et après (sans ce fichier, une saisie à une date future affiche un message de mise à jour). Peut être relancé sans risque. |
+
 Exécutez les fichiers dans l'ordre de leur numéro.
 
 `maj-02` est protégé : s'il a déjà été exécuté, il s'arrête avec un message sans rien effacer. Avant chaque mise à jour de la base, faites par précaution un export Excel du mois en cours (onglet **Supervision**).
@@ -148,7 +150,7 @@ L'app s'ouvre alors en plein écran avec l'icône du radis, et la personne reste
 
 | | Chef d'équipe | Superviseur | Responsable |
 |---|---|---|---|
-| Saisir les récoltes | Oui, aujourd'hui et les 7 jours précédents (heure de Paris) | Non | Oui, jusqu'à aujourd'hui (pas de date future) |
+| Saisir les récoltes | Oui, des 7 jours précédents aux 7 jours suivants (heure de Paris ; saisie à l'avance avec `maj-11`) | Non | Oui, tout le passé et jusqu'à 7 jours à l'avance |
 | Voir le tableau de bord, imprimer les fiches, exporter | Non | Oui (lecture seule) | Oui |
 | Corriger ou supprimer une saisie | Non (il peut refaire la saisie du jour) | Non | Oui |
 | Gérer saisonniers et produits | Non | Non | Oui |

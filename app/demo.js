@@ -83,7 +83,8 @@ function stamp(table,row,isNew,old){
 }
 function chefDateOk(table,date){
   if(table!=="recoltes"&&table!=="presences")return true;
-  return role()==="responsable"||(role()==="chef"&&date>=daysAgo(7)&&date<=todayIso());
+  /* chef : de J-7 à J+7 (maj-11) */
+  return role()==="responsable"||(role()==="chef"&&date>=daysAgo(7)&&date<=daysAgo(-7));
 }
 
 class Q{
@@ -145,11 +146,11 @@ class Q{
   }
 }
 
-/* imite enregistrer_demi_journee (maj-05, contrôles ajoutés par maj-06) */
+/* imite enregistrer_demi_journee (maj-05, contrôles ajoutés par maj-06, saisie à l'avance par maj-11) */
 const mins=t=>{if(!t)return null;const [h,m]=String(t).slice(0,5).split(":").map(Number);return h*60+m};
 function checkDemi({p_date,p_periode,p_debut,p_fin,p_absent,p_quantites}){
   if(p_periode!=="matin"&&p_periode!=="am")return "Période invalide";
-  if(p_date>todayIso())return "Impossible d'enregistrer une saisie à une date future";
+  if(p_date>daysAgo(-7))return "Impossible d'enregistrer une saisie plus de 7 jours à l'avance";
   if(p_absent)return null;
   const qs=Object.entries(p_quantites||{}).map(([k,v])=>[k,Number(v)]);
   if(qs.some(([,v])=>v<0))return "Une quantité négative est impossible";

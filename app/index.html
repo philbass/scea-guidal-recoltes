@@ -320,6 +320,7 @@ const MODES=["colis","unite","heure"];
 const MODE_LABEL={colis:"Au colis",unite:"À l'unité",heure:"À l'heure"};
 const MODE_UNIT={colis:"colis",unite:"unité",heure:"heure"};
 const CHEF_JOURS=7;
+const AVANCE_JOURS=7; /* saisie par anticipation : jusqu'à 7 jours après aujourd'hui (maj-11), pour le chef et le responsable */
 /* bibliothèques chargées seulement quand on en a besoin (le chef ne télécharge jamais le module Excel) */
 const LIB={xlsx:"https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js",qr:"https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"};
 const libs={};
@@ -345,11 +346,11 @@ const I18N={
   errHours:"Horaires obligatoires : indiquez l'heure de début et l'heure de fin, ou notez la personne absente.",required:"obligatoire",
   errNeg:"Une quantité ne peut pas être négative. Corrigez la case en rouge.",errNum:"Quantité illisible : tapez un nombre (ex. 12 ou 2,5).",
   bigQ:(q,u,n)=>`Quantité inhabituelle : ${q} ${u} de ${n}. Vérifiez, puis touchez à nouveau « Valider » pour confirmer.`,
-  errFuture:"Impossible d'enregistrer une saisie pour une date future.",errWindow:n=>`Vous pouvez saisir aujourd'hui et les ${n} jours précédents seulement.`,
+  errFuture:"Impossible d'enregistrer une saisie pour une date future.",errAhead:n=>`Vous pouvez saisir au plus ${n} jours à l'avance.`,errAheadMaj:"La saisie à l'avance n'est pas encore activée : prévenez le responsable (mise à jour de la base maj-11).",errWindow:n=>`Vous pouvez saisir aujourd'hui et les ${n} jours précédents seulement.`,
   errNet:"Pas de connexion internet. Rien n'a été enregistré : réessayez dans un instant.",errRights:"Action refusée : vous n'avez pas les droits, ou la date est hors de la période autorisée.",
   errGeneric:"Erreur : ",netTitle:"Pas de connexion",netBody:"Impossible de joindre le serveur. Vérifiez le réseau (4G ou Wi-Fi), puis réessayez.",retry:"Réessayer",
   roleChef:"Chef d'équipe",roleResp:"Responsable",roleSup:"Superviseur",retired:"Saisonnier retiré",
-  notToday:d=>`⚠ Saisie pour le ${d}, pas pour aujourd'hui`,newDay:"Nouvelle journée : la date est passée à aujourd'hui.",
+  notToday:d=>`⚠ Saisie pour le ${d}, pas pour aujourd'hui`,ahead:d=>`📅 Saisie à l'avance pour le ${d}`,newDay:"Nouvelle journée : la date est passée à aujourd'hui.",
   prefilled:"Horaires repris de la saisie précédente : vérifiez-les.",
   switchHalf:h=>`La saisie ${h} n'est pas validée. Touchez à nouveau pour changer sans l'enregistrer.`,
   offline:"Hors connexion : les saisies sont gardées sur ce téléphone et envoyées dès le retour du réseau.",
@@ -374,11 +375,11 @@ const I18N={
   errHours:"Horário obrigatório: indique a hora de início e a hora de fim, ou marque a pessoa ausente.",required:"obrigatório",
   errNeg:"Uma quantidade não pode ser negativa. Corrija o campo a vermelho.",errNum:"Quantidade ilegível: escreva um número (ex. 12 ou 2,5).",
   bigQ:(q,u,n)=>`Quantidade invulgar: ${q} ${u} de ${n}. Verifique e toque outra vez em « Validar » para confirmar.`,
-  errFuture:"Não é possível guardar um registo para uma data futura.",errWindow:n=>`Só pode registar hoje e os ${n} dias anteriores.`,
+  errFuture:"Não é possível guardar um registo para uma data futura.",errAhead:n=>`Só pode registar até ${n} dias de antecedência.`,errAheadMaj:"O registo antecipado ainda não está ativo: avise o responsável (atualização da base maj-11).",errWindow:n=>`Só pode registar hoje e os ${n} dias anteriores.`,
   errNet:"Sem ligação à internet. Nada foi guardado: tente de novo daqui a pouco.",errRights:"Ação recusada: não tem permissão, ou a data está fora do período autorizado.",
   errGeneric:"Erro: ",netTitle:"Sem ligação",netBody:"Não é possível contactar o servidor. Verifique a rede (4G ou Wi-Fi) e tente de novo.",retry:"Tentar de novo",
   roleChef:"Chefe de equipa",roleResp:"Responsável",roleSup:"Supervisor",retired:"Trabalhador retirado",
-  notToday:d=>`⚠ Registo para ${d}, não para hoje`,newDay:"Novo dia: a data passou para hoje.",
+  notToday:d=>`⚠ Registo para ${d}, não para hoje`,ahead:d=>`📅 Registo antecipado para ${d}`,newDay:"Novo dia: a data passou para hoje.",
   prefilled:"Horário copiado do registo anterior: verifique.",
   switchHalf:h=>`O registo ${h} não está validado. Toque outra vez para mudar sem guardar.`,
   offline:"Sem ligação: os registos ficam guardados neste telemóvel e são enviados quando a rede voltar.",
@@ -506,7 +507,9 @@ function errMsg(e,lang){
   if(/fin doit être après/.test(m))return t("errOrder");
   if(/dépassent la présence/.test(m))return t("errOver");
   if(/quantité négative/i.test(m))return t("errNeg");
-  if(/date future/i.test(m))return t("errFuture");
+  /* « date future » : refus de l'ancienne base (avant maj-11), qui n'accepte pas la saisie à l'avance */
+  if(/date future/i.test(m))return isResp()?MAJ("maj-11-saisie-anticipee.sql"):t("errAheadMaj");
+  if(/jours à l'avance/i.test(m))return t("errAhead",AVANCE_JOURS);
   if(/row-level security|permission denied|violates row-level/i.test(m)||code==="42501")return t("errRights");
   /* fonction absente : la base n'a pas reçu la mise à jour correspondante */
   const fn=/(?:function|Could not find the function)\s+(?:public\.)?([a-z_]+)/i.exec(m);
@@ -910,7 +913,7 @@ function viewSaisie(){
       ${legs.length?secs:`<div class="notice">${T("noLegs")}</div>`}
       <div id="meter">${meterHtml()}</div>`}
       ${halfState(entries[S.selected],H)?`<div class="clearrow"><button class="btn sm danger" data-act="clear">${T("clear")}</button></div>`:""}
-      ${S.date!==today()?`<div class="datewarn">${esc(T("notToday",fmtLong(S.date,loc)))}</div>`:""}
+      ${S.date>today()?`<div class="datewarn">${esc(T("ahead",fmtLong(S.date,loc)))}</div>`:S.date!==today()?`<div class="datewarn">${esc(T("notToday",fmtLong(S.date,loc)))}</div>`:""}
       <div class="actionbar"><button class="btn validate" data-act="validate" ${S.sending?"disabled":""}>${S.sending?T("sending"):T("validate")}</button></div>
     </div>`;
   }
@@ -933,7 +936,7 @@ function viewSaisie(){
     ${qBox}
     <div class="row between"><h2>${T("saisieJour")}</h2><span class="muted">${S.day?T("nSaisis",done,people.length):""}</span></div>
     <div class="row" style="align-items:flex-end">
-      <label class="f" style="flex:0 1 200px">${T("date")}<input type="date" id="f-date" class="${isSun(S.date)?"sun":""}" value="${S.date}" max="${today()}" ${minDate?`min="${minDate}"`:""}></label>
+      <label class="f" style="flex:0 1 200px">${T("date")}<input type="date" id="f-date" class="${isSun(S.date)?"sun":""}" value="${S.date}" max="${addDays(today(),AVANCE_JOURS)}" ${minDate?`min="${minDate}"`:""}></label>
       ${isSun(S.date)?`<div style="flex:0 0 auto;align-self:center">${sunBadge(S.lang)}</div>`:""}
       <div style="flex:0 0 auto">${halfSeg()}</div>
       <label class="f" style="flex:1 1 220px">${T("search")}<input type="search" id="f-search" value="${esc(S.search)}" placeholder="${T("searchPh")}"></label>
@@ -1594,8 +1597,8 @@ document.addEventListener("click",async e=>{
     case "validate":{
       if(S.sending)return;
       const H=S.shalf,hd=S.hd;
-      /* date : jamais dans le futur ; chef : seulement la période autorisée */
-      if(S.date>today())return toast(T("errFuture"),true);
+      /* date : au plus AVANCE_JOURS jours à l'avance ; chef : pas avant la période autorisée */
+      if(S.date>addDays(today(),AVANCE_JOURS))return toast(T("errAhead",AVANCE_JOURS),true);
       if(!isResp()&&S.date<addDays(today(),-CHEF_JOURS))return toast(T("errWindow",CHEF_JOURS),true);
       /* quantités : nombres positifs uniquement */
       const q={};let bad=null;
@@ -1640,7 +1643,7 @@ document.addEventListener("change",e=>{
   const t=e.target;
   if(t.id==="f-date"&&t.value){
     /* la date tapée au clavier n'est pas bloquée par le calendrier : on vérifie ici */
-    if(t.value>today()){toast(T("errFuture"),true);t.value=S.date;return}
+    if(t.value>addDays(today(),AVANCE_JOURS)){toast(T("errAhead",AVANCE_JOURS),true);t.value=S.date;return}
     if(!isResp()&&t.value<addDays(today(),-CHEF_JOURS)){toast(T("errWindow",CHEF_JOURS),true);t.value=S.date;return}
     S.date=t.value;S.dateAuto=S.date===today();S.selected=null;S.day=null;loadDay()}
   else if(t.dataset&&t.dataset.h){S.hd[t.dataset.h]=t.value;if(t.value){t.classList.remove("err");const m=document.getElementById("h-msg");if(m&&S.hd.d&&S.hd.f)m.hidden=true}updMeter()}

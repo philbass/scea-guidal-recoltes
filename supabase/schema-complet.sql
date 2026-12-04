@@ -3,7 +3,7 @@
 --  À coller en une seule fois dans Supabase > SQL Editor > New query > Run.
 --
 --  Ce fichier donne directement la base à jour (équivalent de schema.sql suivi
---  de maj-01 à maj-10). Pour une base DÉJÀ installée, ne l'utilisez pas :
+--  de maj-01 à maj-11). Pour une base DÉJÀ installée, ne l'utilisez pas :
 --  exécutez seulement les fichiers maj-0N qui manquent.
 -- =====================================================================
 
@@ -283,8 +283,9 @@ begin
   if p_periode not in ('matin', 'am') then
     raise exception 'Période invalide';
   end if;
-  if p_date > public.jour_paris() then
-    raise exception 'Impossible d''enregistrer une saisie à une date future';
+  -- saisie anticipée : jusqu'à 7 jours à l'avance (maj-11)
+  if p_date > public.jour_paris() + 7 then
+    raise exception 'Impossible d''enregistrer une saisie plus de 7 jours à l''avance';
   end if;
   if abs then
     d := null; f := null;
@@ -484,13 +485,13 @@ create policy "recoltes_lecture" on public.recoltes for select to authenticated
 drop policy if exists "recoltes_ajout" on public.recoltes;
 create policy "recoltes_ajout" on public.recoltes for insert to authenticated
   with check (public.mon_role() = 'responsable'
-              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris()));
+              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris() + 7));
 drop policy if exists "recoltes_modif" on public.recoltes;
 create policy "recoltes_modif" on public.recoltes for update to authenticated
   using (public.mon_role() = 'responsable'
          or (public.mon_role() = 'chef' and date >= public.jour_paris() - 7))
   with check (public.mon_role() = 'responsable'
-              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris()));
+              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris() + 7));
 drop policy if exists "recoltes_suppression" on public.recoltes;
 create policy "recoltes_suppression" on public.recoltes for delete to authenticated
   using (public.mon_role() = 'responsable'
@@ -503,13 +504,13 @@ create policy "presences_lecture" on public.presences for select to authenticate
 drop policy if exists "presences_ajout" on public.presences;
 create policy "presences_ajout" on public.presences for insert to authenticated
   with check (public.mon_role() = 'responsable'
-              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris()));
+              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris() + 7));
 drop policy if exists "presences_modif" on public.presences;
 create policy "presences_modif" on public.presences for update to authenticated
   using (public.mon_role() = 'responsable'
          or (public.mon_role() = 'chef' and date >= public.jour_paris() - 7))
   with check (public.mon_role() = 'responsable'
-              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris()));
+              or (public.mon_role() = 'chef' and date between public.jour_paris() - 7 and public.jour_paris() + 7));
 drop policy if exists "presences_suppression" on public.presences;
 create policy "presences_suppression" on public.presences for delete to authenticated
   using (public.mon_role() = 'responsable'
