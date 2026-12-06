@@ -54,6 +54,17 @@ let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!db||!db.presences||!db.legumes.length||db.legumes[0].bottes_par_colis==null||(db.recoltes[0]&&db.recoltes[0].periode==null))db=seed();
 if(!db.journal_saisies)db.journal_saisies=[]; /* imite maj-07 */
+/* imite maj-12 : colis de l'équipe pour les produits récoltés payés à l'heure.
+   Données fictives : colis saisis pour environ 2 demi-journées sur 3 (les autres sont estimés dans Analytics). */
+if(!db.colis_equipe){
+  const CC=["Chou-fleur","Chou vert","Chou blanc","Chou rouge","Courgette","Panais","Céleri branche","Brocoli"];
+  for(const l of db.legumes)l.compte_colis=l.mode==="heure"&&CC.includes(l.nom);
+  db.colis_equipe=[];let r=777;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  const rate={10:6,15:8,16:5},H={};
+  for(const x of db.recoltes){if(!rate[x.legume_id])continue;const k=x.date+"|"+x.periode+"|"+x.legume_id;H[k]=(H[k]||0)+Number(x.quantite)}
+  for(const [k,h] of Object.entries(H)){if(rnd()<0.33)continue;const [date,periode,lid]=k.split("|");
+    db.colis_equipe.push({id:db._id++,date,periode,legume_id:Number(lid),colis:Math.round(h*rate[lid]*(0.85+rnd()*0.3)),saisi_par:"demo-chef",corrige_par:null})}
+}
 /* imite maj-10 : un compte superviseur dans les démos déjà enregistrées */
 if(!db.profils.some(p=>p.id==="demo-sup"))db.profils.push({id:"demo-sup",identifiant:"sylvie",nom:"Sylvie D. (démo)",role:"superviseur",actif:true});
 /* imite maj-06 : bottes par colis datées dans les tarifs */
@@ -76,6 +87,7 @@ function jlog(table,action,before,after){
 }
 
 function stamp(table,row,isNew,old){
+  if(table==="colis_equipe"){if(isNew){row.saisi_par=uid();row.corrige_par=null}else{row.saisi_par=old.saisi_par;row.corrige_par=uid()!==old.saisi_par?uid():old.corrige_par}return}
   if(table!=="recoltes"&&table!=="presences")return;
   jlog(table,isNew?"INSERT":"UPDATE",isNew?null:old,row);
   if(isNew){row.saisi_par=uid();row.corrige_par=null}
@@ -112,7 +124,7 @@ class Q{
       /* superviseur (maj-10) : lit les saisies, les prix, le SMIC et les comptes, comme le responsable */
       if(PRIVATE.includes(t)&&!isResp&&!(isSup&&(t==="tarifs"||t==="smic")))out=[];
       if(t==="profils"&&!isResp&&!isSup)out=out.filter(r=>r.id===uid());
-      if((t==="recoltes"||t==="presences")&&!isResp&&!isSup)out=out.filter(r=>r.date>=daysAgo(7));
+      if((t==="recoltes"||t==="presences"||t==="colis_equipe")&&!isResp&&!isSup)out=out.filter(r=>r.date>=daysAgo(7));
       out=out.slice().sort((a,b)=>{for(const [c,asc] of this.ord){const k=asc?1:-1;if(a[c]<b[c])return -k;if(a[c]>b[c])return k}return 0});
       if(this.rng)out=out.slice(this.rng[0],this.rng[1]+1);
       out=JSON.parse(JSON.stringify(out));
@@ -197,8 +209,22 @@ function supprimerCompte({p_user}){
   if(p_user===uid())return err("Vous ne pouvez pas supprimer votre propre compte");
   if(!db.profils.some(p=>p.id===p_user))return err("Compte introuvable");
   const hit=r=>r.saisi_par===p_user||r.corrige_par===p_user;
-  if(db.recoltes.some(hit)||db.presences.some(hit))return err("Compte avec des saisies : suppression impossible, désactivez-le");
+  if(db.recoltes.some(hit)||db.presences.some(hit)||db.colis_equipe.some(hit))return err("Compte avec des saisies : suppression impossible, désactivez-le");
   db.profils=db.profils.filter(p=>p.id!==p_user);save();return {data:null,error:null};
+}
+/* imite enregistrer_colis_equipe (maj-12) */
+function colisEquipe({p_date,p_periode,p_colis}){
+  if(role()!=="responsable"&&!(role()==="chef"&&p_date>=daysAgo(7)&&p_date<=daysAgo(-7)))return err("new row violates row-level security policy");
+  if(p_periode!=="matin"&&p_periode!=="am")return err("Période invalide");
+  if(p_date>daysAgo(-7))return err("Impossible d'enregistrer une saisie plus de 7 jours à l'avance");
+  const qs=Object.entries(p_colis||{}).map(([k,v])=>[k,Number(v)]);
+  if(qs.some(([,v])=>v<0))return err("Une quantité négative est impossible");
+  if(qs.some(([k])=>{const l=db.legumes.find(x=>x.id==k);return !l||l.mode!=="heure"||!l.compte_colis}))return err("Colis de l'équipe : produit non prévu pour le comptage des colis");
+  for(const [k,v] of qs){const ex=db.colis_equipe.find(r=>r.date===p_date&&r.periode===p_periode&&r.legume_id==k);
+    if(v>0){if(ex){if(Number(ex.colis)!==v){const old={...ex};ex.colis=v;stamp("colis_equipe",ex,false,old)}}
+      else{const row={id:db._id++,date:p_date,periode:p_periode,legume_id:Number(k),colis:v};stamp("colis_equipe",row,true);db.colis_equipe.push(row)}}
+    else if(ex)db.colis_equipe=db.colis_equipe.filter(r=>r!==ex)}
+  save();return {data:null,error:null};
 }
 /* imite effacer_journee (maj-06) */
 function effacerJournee({p_date,p_saisonnier}){
@@ -218,6 +244,7 @@ window.GUIDAL_DEMO={
     if(name==="corriger_journee")return corrigerJournee(args);
     if(name==="effacer_journee")return effacerJournee(args);
     if(name==="supprimer_compte")return supprimerCompte(args);
+    if(name==="enregistrer_colis_equipe")return colisEquipe(args);
     if(role()!=="responsable")return err("Réservé au responsable");
     if(name==="changer_identifiant"){const p=db.profils.find(x=>x.id===args.p_user);if(p){p.identifiant=args.p_ident;save()}return {data:null,error:null}}
     return {data:null,error:null}},

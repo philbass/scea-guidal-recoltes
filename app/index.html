@@ -247,7 +247,10 @@ td .btn.sm,td .btn.ico{min-height:40px}
 .awl{display:flex;gap:10px;font-size:.72rem;color:var(--muted);text-align:center;margin-top:6px}
 .awl>div{flex:1;min-width:0}
 .alert-t{color:var(--red);font-weight:700}
-.tana td:first-child{white-space:nowrap}.tana .badge{font-size:.64rem;padding:2px 7px;letter-spacing:.03em}
+/* valeur estimée (colis de l'équipe non saisis, extrapolés) : étiquette bien distincte d'une valeur réelle */
+.est{display:inline-block;font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:1px 6px;border-radius:99px;border:1px dashed var(--warn);color:var(--warn);background:var(--warn-bg);vertical-align:middle;margin-left:4px;white-space:nowrap;font-style:normal}
+.estv{font-style:italic}
+.tana td:first-child{white-space:nowrap}.tana td{white-space:normal}.tana td.n{min-width:64px}.tana .est{display:block;width:max-content;margin:2px 0 0 auto}.tana .badge{font-size:.64rem;padding:2px 7px;letter-spacing:.03em}
 @media (max-width:640px){.abar{grid-template-columns:92px minmax(0,1fr) auto;font-size:.78rem;gap:8px}}
 .card .tr{background:var(--surface-2);border-radius:5px;height:8px;overflow:hidden}
 .card .fl{height:100%;background:var(--green-ink)}.card .fl.h{background:var(--ok-mark)}
@@ -299,6 +302,13 @@ td .btn.sm,td .btn.ico{min-height:40px}
   .pf th,.pf td{padding:2px 4px;line-height:1.25}
   .pf th{font-size:6.5pt}
   .pf td.nw,.pf th.nw{white-space:nowrap}
+  /* récapitulatif Analytics : colonnes à largeur fixe, le texte passe à la ligne au lieu de sortir de la page */
+  .pf-ana .pf-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pf-ana .pf-tiles div{min-width:0}
+  .pf-ana table{table-layout:fixed;width:100%}
+  .pf-ana td,.pf-ana th{white-space:normal!important;overflow-wrap:anywhere;font-size:7.5pt}
+  .pf-ana th{font-size:6pt}
+  .pf .est{border:1px dashed #9A5A00;color:#8A5A00;background:none;font-size:5.5pt;padding:0 3px;margin-left:2px;border-radius:3px}
   /* colonne Réalisé : police réduite, et chaque élément (« 3,5 h binage ») reste d'un seul tenant : plus de « h » seul à la ligne */
   .pf td.re{font-size:6.8pt;line-height:1.2}
   .pf td.re .it{white-space:nowrap}
@@ -383,7 +393,9 @@ const I18N={
   queued:"Pas de réseau : saisie gardée sur le téléphone. Elle sera envoyée automatiquement.",
   pending:"En attente d'envoi",nPending:n=>`${n} saisie${n>1?"s":""} en attente d'envoi`,sendNow:"Envoyer maintenant",
   queueSent:n=>`${n} saisie${n>1?"s":""} envoyée${n>1?"s":""}`,queueErr:"Refusée par le serveur",discard:"Supprimer",
-  restored:"Saisie en cours retrouvée."},
+  restored:"Saisie en cours retrouvée.",
+  cqTitle:"Colis de l'équipe",cqHelp:"Total des colis faits par toute l'équipe, pour les produits payés à l'heure.",cqSave:"Enregistrer les colis",cqSaved:"Colis de l'équipe enregistrés",
+  errCqMaj:"La saisie des colis de l'équipe n'est pas encore activée : prévenez le responsable (mise à jour de la base maj-12)."},
  pt:{saisie:"Registo",saisieJour:"Registo do dia",nSaisis:(d,n)=>`${d} / ${n} registados`,date:"Data",search:"Procurar trabalhador",searchPh:"Nome ou apelido",
   done:"✓ Registado",todo:"Por registar",back:"← Voltar à lista",already:"Já registado · validar substitui",horaires:"Horário",matin:"Manhã",am:"Tarde",
   debut:"Início",fin:"Fim",presence:"Presença",same:"Mesmo horário que o registo anterior",colis:"À caixa",unite:"À unidade",heure:"À hora",
@@ -412,7 +424,9 @@ const I18N={
   queued:"Sem rede: registo guardado no telemóvel. Será enviado automaticamente.",
   pending:"À espera de envio",nPending:n=>`${n} registo${n>1?"s":""} à espera de envio`,sendNow:"Enviar agora",
   queueSent:n=>`${n} registo${n>1?"s":""} enviado${n>1?"s":""}`,queueErr:"Recusado pelo servidor",discard:"Apagar",
-  restored:"Registo em curso recuperado."}
+  restored:"Registo em curso recuperado.",
+  cqTitle:"Caixas da equipa",cqHelp:"Total de caixas feitas por toda a equipa, nos produtos pagos à hora.",cqSave:"Guardar as caixas",cqSaved:"Caixas da equipa guardadas",
+  errCqMaj:"O registo das caixas da equipa ainda não está ativo: avise o responsável (atualização da base maj-12)."}
 };
 
 const S={session:null,profil:null,booting:true,loginErr:"",loginBusy:false,
@@ -546,6 +560,7 @@ function errMsg(e,lang){
     if(f==="enregistrer_demi_journee")return MAJ("maj-05-demi-journees.sql");
     if(f==="corriger_journee"||f==="effacer_journee")return MAJ("maj-06-securite-et-controles.sql");
     if(f==="supprimer_compte")return MAJ("maj-10-superviseur-et-suppression-compte.sql");
+    if(f==="enregistrer_colis_equipe")return isResp()?MAJ("maj-12-colis-equipe.sql"):t("errCqMaj");
   }
   /* colonne ou table absente */
   const col=/column\s+(?:[a-z_]+\.)?"?([a-z_]+)"?\s+(?:of relation\s+"?([a-z_]+)"?\s+)?does not exist|Could not find the '([a-z_]+)' column of '([a-z_]+)'/i.exec(m);
@@ -558,7 +573,7 @@ function errMsg(e,lang){
   /* rôle « superviseur » refusé : la base n'a pas reçu maj-10 */
   if(/check constraint\s+"?(invitations|profils)_role_check/i.test(m))return MAJ("maj-10-superviseur-et-suppression-compte.sql");
   if(/violates foreign key constraint .*saisonnier/i.test(m))return MAJ("maj-03-suppression-saisonnier.sql");
-  if(/Réservé|caractères|Identifiant invalide|existe déjà|introuvable|Invitation/.test(m))return m;
+  if(/Réservé|caractères|Identifiant invalide|existe déjà|introuvable|Invitation|Colis de l'équipe/.test(m))return m;
   return t("errGeneric")+m;
 }
 /* ---------- hors connexion : copies locales et file d'attente des saisies ---------- */
@@ -571,6 +586,11 @@ function queueAll(){try{return JSON.parse(load(QKEY)||"[]")}catch(e){return []}}
 function queueMine(){const u=S.profil&&S.profil.id;return queueAll().filter(x=>x.uid===u)}
 function queueSave(q){store(QKEY,JSON.stringify(q));S.queue=queueMine()}
 /* une demi-journée gardée sur le téléphone remplace la précédente en attente pour la même personne */
+/* colis de l'équipe gardés sur le téléphone : remplacent les précédents en attente pour la même demi-journée */
+function enqueueCq(args){
+  const uid=S.profil.id,key=[uid,"cq",args.p_date,args.p_periode].join("|");
+  const q=queueAll().filter(x=>x.key!==key);q.push({key,uid,kind:"cq",args,at:Date.now(),err:""});queueSave(q);
+}
 function enqueue(args){
   const uid=S.profil.id,key=[uid,args.p_date,args.p_saisonnier,args.p_periode].join("|");
   const q=queueAll().filter(x=>x.key!==key);q.push({key,uid,args,at:Date.now(),err:""});queueSave(q);
@@ -581,7 +601,7 @@ async function flushQueue(){
   const mine=queueMine().filter(x=>!x.err);if(!mine.length)return;
   flushing=true;let sent=0,netDown=false;
   for(const it of mine){
-    const {error}=await sb.rpc("enregistrer_demi_journee",it.args);
+    const {error}=await sb.rpc(it.kind==="cq"?"enregistrer_colis_equipe":"enregistrer_demi_journee",it.args);
     if(error&&isNetErr(error)){netDown=true;break}
     const q=queueAll().filter(x=>x.key!==it.key);
     if(error)q.push({...it,err:errMsg(error)});else sent++;
@@ -592,7 +612,7 @@ async function flushQueue(){
 }
 /* ajoute les saisies en attente à la journée affichée (badge « En attente d'envoi ») */
 function overlayQueue(m){
-  for(const it of queueMine()){const a=it.args;if(a.p_date!==S.date)continue;
+  for(const it of queueMine()){const a=it.args;if(it.kind==="cq"||a.p_date!==S.date)continue;
     const sid=String(a.p_saisonnier);const e=m[sid]||(m[sid]={date:a.p_date,sid,q:{},qm:{},qa:{},h:null,par:null,corr:null});
     const H=a.p_periode,qq={};if(!a.p_absent)for(const [k,v] of Object.entries(a.p_quantites||{}))if(v>0)qq[k]=v;
     if(H==="matin")e.qm=qq;else e.qa=qq;
@@ -678,16 +698,29 @@ async function fetchAll(table,cols,a,b){
   }
   return out;
 }
+/* colis de l'équipe (maj-12) : HAS_COLIS = null tant qu'on ne sait pas, false si la table n'existe pas encore */
+let HAS_COLIS=null;
+const HAS_CC=()=>S.legumes.some(l=>"compte_colis" in l);
+const cqLegs=()=>activeLegumes().filter(l=>l.mode==="heure"&&l.compte_colis);
+async function fetchColis(a,b){
+  if(HAS_COLIS===false)return [];
+  try{const r=await fetchAll("colis_equipe","date,periode,legume_id,colis",a,b);HAS_COLIS=true;
+    return r.map(x=>({date:x.date,periode:x.periode,lid:String(x.legume_id),colis:Number(x.colis)}))}
+  catch(e){if(isNetErr(e))throw e;if(/colis_equipe/i.test((e&&e.message)||"")||e.code==="42P01"||e.code==="PGRST205"){HAS_COLIS=false;return []}throw e}
+}
 async function fetchDays(a,b){
-  const [r,p]=await Promise.all([
+  const [r,p,c]=await Promise.all([
     fetchAll("recoltes","date,saisonnier_id,legume_id,quantite,periode,saisi_par,corrige_par",a,b),
-    fetchAll("presences","date,saisonnier_id,matin_debut,matin_fin,am_debut,am_fin,matin_absent,am_absent,saisi_par,corrige_par",a,b)]);
+    fetchAll("presences","date,saisonnier_id,matin_debut,matin_fin,am_debut,am_fin,matin_absent,am_absent,saisi_par,corrige_par",a,b),
+    fetchColis(a,b)]);
   const m={};
   const get=(d,s,par)=>{const k=d+"|"+s;return m[k]||(m[k]={date:d,sid:String(s),q:{},qm:{},qa:{},h:null,par,corr:null})};
   for(const x of r){const e=get(x.date,x.saisonnier_id,x.saisi_par);const k=String(x.legume_id),v=Number(x.quantite);
     (x.periode==="am"?e.qa:e.qm)[k]=v;e.q[k]=(e.q[k]||0)+v;if(x.corrige_par)e.corr=x.corrige_par}
   for(const x of p){const e=get(x.date,x.saisonnier_id,x.saisi_par);e.h={md:fmtT(x.matin_debut),mf:fmtT(x.matin_fin),ad:fmtT(x.am_debut),af:fmtT(x.am_fin),xm:!!x.matin_absent,xa:!!x.am_absent};if(x.corrige_par)e.corr=x.corrige_par}
-  return Object.values(m).sort((x,y)=>x.date.localeCompare(y.date)||personName(x.sid).localeCompare(personName(y.sid),"fr"));
+  const out=Object.values(m).sort((x,y)=>x.date.localeCompare(y.date)||personName(x.sid).localeCompare(personName(y.sid),"fr"));
+  out.colis=c; /* colis de l'équipe de la période : [{date,periode,lid,colis}] */
+  return out;
 }
 async function loadRef(){
   const [s,l]=await Promise.all([
@@ -695,7 +728,7 @@ async function loadRef(){
     sb.from("legumes").select("*").order("ordre").order("id")]);
   const er=s.error||l.error;
   if(er){const c=isNetErr(er)&&cacheGet("ref");if(!c)throw er;S.offline=true;s.data=c.s;l.data=c.l}
-  else cacheSet("ref",{s:s.data,l:l.data.map(x=>({id:x.id,nom:x.nom,nom_pt:x.nom_pt,mode:x.mode,actif:x.actif,ordre:x.ordre,bottes_par_colis:x.bottes_par_colis}))});
+  else cacheSet("ref",{s:s.data,l:l.data.map(x=>({id:x.id,nom:x.nom,nom_pt:x.nom_pt,mode:x.mode,actif:x.actif,ordre:x.ordre,bottes_par_colis:x.bottes_par_colis,...("compte_colis" in x?{compte_colis:x.compte_colis}:{})}))});
   S.saisonniers=s.data.map(x=>({...x,id:String(x.id)}));
   S.legumes=l.data.map(x=>({...x,id:String(x.id)})).sort((a,b)=>MODES.indexOf(a.mode)-MODES.indexOf(b.mode)||(a.ordre-b.ordre)||(a.id-b.id));
   if(canSup()&&!er){
@@ -710,16 +743,24 @@ async function loadRef(){
 async function loadDay(){
   const t=++dayToken;
   try{const ents=await fetchDays(S.date,S.date);if(t!==dayToken)return;
-    const m={};for(const e of ents)m[e.sid]=e;cacheSet("day."+S.date,ents);S.day=overlayQueue(m);S.offline=false}
+    const m={};for(const e of ents)m[e.sid]=e;cacheSet("day."+S.date,ents);cacheSet("colis."+S.date,ents.colis);S.day=overlayQueue(m);S.dayColis=dayColisOf(ents.colis);S.offline=false}
   catch(e){if(t===dayToken){
     /* sans réseau : dernière copie de la journée gardée sur le téléphone */
     const c=isNetErr(e)?cacheGet("day."+S.date):null;const m={};
     if(isNetErr(e)){S.offline=true;if(c)for(const x of c)m[x.sid]=x}else toast(errMsg(e),true);
-    S.day=overlayQueue(m)}}
+    S.day=overlayQueue(m);S.dayColis=dayColisOf(isNetErr(e)?cacheGet("colis."+S.date):[])}}
   if(pendingRestore&&t===dayToken){const b=pendingRestore;pendingRestore=null;
     if(b.date===S.date&&S.saisonniers.some(p=>p.id===b.sid&&p.actif)){S.selected=b.sid;S.shalf=b.shalf;S.shalfAuto=false;loadDraft();S.draft=b.draft||{};S.hd=b.hd||{d:"",f:""};S.absent=!!b.absent;S.prefilled=false;
       try{history.pushState({g:"fiche"},"")}catch(e){}toast(T("restored"))}}
   render();
+}
+/* colis de l'équipe du jour affiché, par demi-journée, avec ceux en attente d'envoi sur le téléphone */
+function dayColisOf(list){
+  const o={matin:{},am:{},pend:{}};
+  for(const c of list||[])if(c.date===S.date)o[c.periode][c.lid]=c.colis;
+  for(const it of queueMine()){if(it.kind!=="cq"||it.args.p_date!==S.date)continue;const H=it.args.p_periode;
+    o[H]={};for(const [k,v] of Object.entries(it.args.p_colis||{}))if(v>0)o[H][k]=v;o.pend[H]=it.err?"err":true}
+  return o;
 }
 /* keep = mise à jour en arrière-plan (temps réel) : on garde l'affichage actuel jusqu'à l'arrivée des nouvelles données */
 async function loadRange(keep){
@@ -772,7 +813,7 @@ function scheduleReload(what){
 function subscribe(){
   if(chan)sb.removeChannel(chan);
   chan=sb.channel("guidal-live");
-  for(const t of ["recoltes","presences"])chan.on("postgres_changes",{event:"*",schema:"public",table:t},()=>scheduleReload("rec"));
+  for(const t of ["recoltes","presences","colis_equipe"])chan.on("postgres_changes",{event:"*",schema:"public",table:t},()=>scheduleReload("rec"));
   for(const t of ["saisonniers","legumes","tarifs","smic"])chan.on("postgres_changes",{event:"*",schema:"public",table:t},()=>scheduleReload("ref"));
   chan.subscribe();
 }
@@ -968,7 +1009,7 @@ function viewSaisie(){
       ${pend?`<span class="badge warn">${pend===true?T("pending"):T("queueErr")}</span>`:!st?`<span class="badge todo">${T("todo")}</span>`:st.absent?`<span class="badge off">${T("absent")}</span>`:`<span class="badge ok">${T("done")}</span>`}</button>`}).join("");
   const qq=S.queue||[];const qErr=qq.filter(x=>x.err);
   const qBox=qq.length?`<div class="notice warn stack" style="gap:8px"><div class="row between"><b>${T("nPending",qq.length)}</b>${!S.offline?`<button class="btn sm" data-act="flush">${T("sendNow")}</button>`:""}</div>
-    ${qErr.map(x=>`<div class="row between" style="gap:8px"><span>${esc(personName(x.args.p_saisonnier))} · ${esc(fmtDay(x.args.p_date,T("locale")))} · ${esc(T(x.args.p_periode))} : ${esc(x.err)}</span><button class="btn sm danger" data-qdel="${esc(x.key)}">${T("discard")}</button></div>`).join("")}</div>`:"";
+    ${qErr.map(x=>`<div class="row between" style="gap:8px"><span>${esc(x.kind==="cq"?T("cqTitle"):personName(x.args.p_saisonnier))} · ${esc(fmtDay(x.args.p_date,T("locale")))} · ${esc(T(x.args.p_periode))} : ${esc(x.err)}</span><button class="btn sm danger" data-qdel="${esc(x.key)}">${T("discard")}</button></div>`).join("")}</div>`:"";
 
   return `<div class="stack">
     ${S.offline?`<div class="notice warn">${T("offline")}</div>`:""}
@@ -983,7 +1024,36 @@ function viewSaisie(){
     ${!people.length?`<div class="panel"><h3>${T("noPeople")}</h3><p class="muted">${isResp()?T("noPeopleResp"):T("noPeopleChef")}</p></div>`:
       !S.day?`<p class="muted">${T("loadingDay")}</p>`:
       shown.length?`<div class="people">${list}</div>`:`<p class="muted">${esc(T("noMatch",S.search))}</p>`}
+    ${people.length&&S.day?colisBlock():""}
   </div>`;
+}
+
+/* Colis de l'équipe (maj-12) : sous la liste des saisonniers, total de l'équipe par produit à l'heure, pour la demi-journée choisie */
+function colisBlock(){
+  if(HAS_COLIS===false||!HAS_CC())return isResp()&&(HAS_COLIS===false||(S.legumes.length&&!HAS_CC()))?`<div class="notice">Colis de l'équipe : ${esc(MAJ("maj-12-colis-equipe.sql"))}</div>`:"";
+  const ls=cqLegs();if(!ls.length||!S.dayColis)return "";
+  const H=S.shalf,key=S.date+"|"+H,saved=S.dayColis[H]||{};
+  if(S.cqKey!==key){S.cqKey=key;S.cq={};for(const l of ls)S.cq[l.id]=saved[l.id]!=null?String(saved[l.id]):""}
+  const pend=S.dayColis.pend[H],has=Object.keys(saved).length>0;
+  return `<div class="stack" style="gap:10px;margin-top:8px">
+    <div class="sec"><h4>${T("cqTitle")} · ${esc(T(H))}</h4><span class="ln"></span>${pend?`<span class="badge warn">${pend===true?T("pending"):T("queueErr")}</span>`:has?`<span class="badge ok">${T("done")}</span>`:`<span class="badge todo">${T("todo")}</span>`}</div>
+    <p class="muted" style="margin:0;font-size:.85rem">${T("cqHelp")}</p>
+    <div class="grid-q">${ls.map(l=>{const v=S.cq[l.id];return `<div class="qrow ${num(v)>0?"filled":""}"><div><div class="lg">${esc(lname(l))}</div><div class="un">${T("u_colis")}</div></div>
+      <div class="stepper"><button type="button" data-cstep="-1" data-cleg="${l.id}" aria-label="${T("minus")} 1">−</button>
+      <input id="cq-${l.id}" data-cq="${l.id}" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmtIn(v??""))}" placeholder="0" aria-label="${esc(lname(l))} (${T("u_colis")})">
+      <button type="button" data-cstep="1" data-cleg="${l.id}" aria-label="${T("plus")} 1">+</button></div></div>`}).join("")}</div>
+    <div><button class="btn primary" data-act="save-cq" ${S.cqSending?"disabled":""}>${S.cqSending?T("sending"):T("cqSave")}</button></div></div>`;
+}
+async function saveCq(){
+  const ls=cqLegs(),H=S.shalf,date=S.date,p={};
+  for(const l of ls){const n=num(S.cq[l.id]);if(isNaN(n))return toast(T("errNum"),true);if(n<0)return toast(T("errNeg"),true);p[l.id]=n}
+  const args={p_date:date,p_periode:H,p_colis:p};
+  S.cqSending=true;render();
+  const {error}=await sb.rpc("enregistrer_colis_equipe",args);
+  S.cqSending=false;
+  if(error&&isNetErr(error)){enqueueCq(args);S.offline=true;toast(T("queued"));S.cqKey=null;loadDay();return}
+  if(error){render();return toast(errMsg(error),true)}
+  toast(T("cqSaved"));S.cqKey=null;loadDay();
 }
 
 /* --- Supervision et paie --- */
@@ -1065,6 +1135,12 @@ function viewSupervision(){
     <td class="c"><button class="btn ico" data-print="${r.sid}" title="Imprimer la fiche de travail" aria-label="Imprimer la fiche de travail de ${esc(personName(r.sid))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-4px"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button></td></tr>`).join("");
   if(!A.rows.length)return `<div class="stack">${head}<div class="panel"><h3>Aucune saisie ${S.half==="matin"?"le matin":"l'après-midi"} sur cette période</h3></div></div>`;
   const T0=A.tot;
+  /* colis de l'équipe (produits à l'heure) : valeurs réellement saisies ; pas d'estimation ici */
+  const CQ=HAS_COLIS===false?[]:(()=>{const [pa,pb]=periodRange();return colisEquipe(S.range,pa,pb,S.half)})();
+  const cqPanel=CQ.length?`<div><h3>Colis de l'équipe · produits à l'heure</h3><div class="tscroll"><table><thead><tr><th>Produit</th><th class="n">Colis saisis</th><th class="n">Heures de l'équipe</th><th class="n">Colis / heure</th><th>Demi-journées sans colis</th></tr></thead>
+    <tbody>${CQ.map(r=>`<tr><td><b>${esc(r.l.nom)}</b></td><td class="n">${fmtN(r.colis)}</td><td class="n">${r.h?fmtH(r.h):"—"}</td><td class="n">${r.rate!=null?fmtN(Math.round(r.rate*10)/10):"—"}</td>
+      <td>${r.pend.length?`<span class="badge warn">${r.pend.length} sans colis</span>`:`<span class="zero">—</span>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted" style="font-size:.8rem;margin-top:6px">Total de l'équipe saisi sous la liste des saisonniers (écran Saisie). Ces colis n'entrent pas dans la paie.</p></div>`:"";
   const foot=`<tr><td>Total</td><td></td><td class="n">${fmtH(T0.pres)}</td><td class="n">${fmtN(T0.colis)}</td><td class="n">${fmtN(T0.unites)}</td><td class="n">${fmtH(T0.hh)}</td><td class="n">${fmtE(T0.tache)}</td><td class="n">${fmtE(T0.heure)}</td><td class="n">${fmtE(T0.total)}</td><td></td></tr>`;
   const th=A.legs.map(l=>`<th class="n">${esc(l.nom)} <span style="text-transform:none">(${MODE_UNIT[l.mode]==="heure"?"h":esc(MODE_UNIT[l.mode])})</span></th>`).join("");
   const qrows=A.rows.map(r=>`<tr><td>${esc(personName(r.sid))}</td>${A.legs.map(l=>`<td class="n ${r.q[l.id]?"":"zero"}">${fmtN(r.q[l.id])}</td>`).join("")}</tr>`).join("");
@@ -1074,6 +1150,7 @@ function viewSupervision(){
     <div class="tiles">${tiles}</div>
     <div><h3>${detTitle}</h3><div class="tscroll det"><table><thead><tr>${detHead}</tr></thead><tbody>${det}</tbody></table></div><div class="cards">${cards}</div>
       <p class="muted" style="font-size:.8rem;margin-top:6px">${ro?(S.period==="jour"?"Consultation seule : les corrections sont faites par le responsable.":"Total de la période pour chaque saisonnier."):S.period==="jour"?"Touchez le nom d'un saisonnier (ou « Corriger ») pour corriger sa saisie.":"Total de la période pour chaque saisonnier. Pour corriger une saisie, choisissez « Jour »."}</p></div>
+    ${cqPanel}
     <div><h3>Paie par saisonnier</h3><div class="tscroll"><table class="tpaie"><thead><tr><th>Saisonnier</th><th class="n">Jours</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Unités</th><th class="n">Heures</th><th class="n">À la tâche</th><th class="n">À l'heure</th><th class="n">Total</th><th class="c">Fiche</th></tr></thead><tbody>${paie}</tbody><tfoot>${foot}</tfoot></table></div></div>
     <details id="qdet" ${S.qOpen?"open":""}><summary>Quantités par produit</summary><div class="tscroll"><table><thead><tr><th>Saisonnier</th>${th}</tr></thead><tbody>${qrows}</tbody><tfoot>${qfoot}</tfoot></table></div></details>
   </div>`;
@@ -1090,6 +1167,30 @@ const fmtE0=n=>new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",ma
 const fmtPct=n=>fmtN(Math.round((n||0)*10)/10)+" %";
 /* évolution par rapport au mois précédent : « +8 % », « −3 % », « stable » ; vide sans base de comparaison */
 function evol(cur,prev){if(!(prev>0))return "";const v=Math.round((cur/prev-1)*100);return v===0?"stable":(v>0?"+":"−")+Math.abs(v)+" %"}
+/* Colis de l'équipe d'une période, par produit à l'heure (maj-12).
+   h = heures de l'équipe sur le produit ; colis = colis saisis ; pour les demi-journées travaillées SANS colis saisis,
+   on extrapole avec les colis par heure des demi-journées saisies (est) : c'est une ESTIMATION, affichée comme telle.
+   unknown = des heures sans aucun colis saisi sur la période : impossible d'estimer. */
+function colisEquipe(list,a,b,half){
+  const HP={},CE={},R={},inHalf=H=>!half||half==="tout"||half===H;
+  for(const e of list||[]){if(e.date<a||e.date>b)continue;
+    for(const H of ["matin","am"]){if(!inHalf(H))continue;
+      for(const [k,v] of Object.entries((H==="matin"?e.qm:e.qa)||{})){const l=legById(k),n=Number(v);
+        if(!l||l.mode!=="heure"||!l.compte_colis||!(n>0))continue;const key=e.date+"|"+H+"|"+k;HP[key]=(HP[key]||0)+n}}}
+  for(const c of (list&&list.colis)||[])if(c.date>=a&&c.date<=b&&inHalf(c.periode))CE[c.date+"|"+c.periode+"|"+c.lid]=c.colis;
+  const get=lid=>R[lid]||(R[lid]={l:legById(lid),colis:0,cs:0,h:0,hs:0,nb:0,pend:[],parts:[]});
+  for(const [key,h] of Object.entries(HP)){const [d,,lid]=key.split("|"),r=get(lid);r.h+=h;
+    if(key in CE){const c=CE[key];r.colis+=c;r.cs+=c;r.hs+=h;r.nb++;r.parts.push({date:d,c,est:false})}else r.pend.push({date:d,h})}
+  for(const [key,c] of Object.entries(CE))if(!(key in HP)){const [d,,lid]=key.split("|"),r=get(lid);r.colis+=c;r.nb++;r.parts.push({date:d,c,est:false})}
+  for(const r of Object.values(R)){
+    r.hn=r.pend.reduce((t,x)=>t+x.h,0);r.rate=r.hs>0?r.cs/r.hs:null;
+    r.est=r.rate!=null?r.rate*r.hn:0;if(r.est>0)for(const x of r.pend)r.parts.push({date:x.date,c:r.rate*x.h,est:true});
+    r.total=r.colis+r.est;r.unknown=r.hn>0&&r.rate==null;
+  }
+  return Object.values(R).filter(r=>r.l).sort((x,y)=>(x.l.ordre-y.l.ordre)||x.l.nom.localeCompare(y.l.nom,"fr"));
+}
+const EST=`<span class="est" title="Valeur estimée : les colis de l'équipe n'ont pas été saisis à chaque demi-journée ; ils sont extrapolés à partir des colis par heure saisis">estimé</span>`;
+const fmtCol=(n,est)=>est?`<span class="estv">≈ ${fmtN(Math.round(n))}</span>`:fmtN(Math.round(n));
 /* mois analysé et mois de comparaison. Mois en cours : on compare à la même période du mois précédent (du 1er au même jour). */
 function anaRanges(){
   const [a,b]=monthRange(S.aMois);let [pa,pb]=monthRange(addMonth(S.aMois,-1));const t=today();let pm=monthLabel(pa).split(" ")[0];
@@ -1098,7 +1199,7 @@ function anaRanges(){
 }
 function analyse(list,a,b){
   const P={},W={},days=new Set(),suns=new Set(),people=new Set();
-  const T0={cout:0,pres:0,colis:0,unites:0,hh:0,abs:0,libre:0,missing:false};
+  const T0={cout:0,pres:0,colis:0,unites:0,hh:0,abs:0,libre:0,missing:false,colisH:0,colisHEst:0,cqUnknown:[]};
   for(const e of list||[]){
     if(e.date<a||e.date>b)continue;
     const h=e.h||{};let act=false;T0.abs+=nAbs(h);
@@ -1127,8 +1228,15 @@ function analyse(list,a,b){
     }
     if(act){days.add(e.date);people.add(e.sid);if(isSun(e.date))suns.add(e.date)}
   }
+  /* colis faits par l'équipe sur les produits à l'heure (saisis, ou estimés quand ils manquent) */
+  for(const r of colisEquipe(list,a,b)){
+    const p=P[r.l.id]||(P[r.l.id]={l:r.l,q:0,m:0,h:0,bottes:0,est:false,missing:false});p.cq=r;
+    T0.colisH+=r.total;T0.colisHEst+=r.est;if(r.unknown)T0.cqUnknown.push(r.l.nom);
+    for(const x of r.parts){const mon=addDays(x.date,-((parse(x.date).getDay()+6)%7));const w=W[mon]||(W[mon]={lundi:mon,cout:0,pres:0,colis:0,unites:0});w.colis+=x.c;if(x.est)w.est=true}
+  }
+  T0.colisTot=T0.colis+T0.colisH;
   const prods=Object.values(P).sort((x,y)=>y.m-x.m||x.l.nom.localeCompare(y.l.nom,"fr"));
-  const weeks=Object.values(W).filter(x=>x.cout||x.pres).sort((x,y)=>x.lundi.localeCompare(y.lundi))
+  const weeks=Object.values(W).filter(x=>x.cout||x.pres||x.colis).sort((x,y)=>x.lundi.localeCompare(y.lundi))
     .map(x=>({...x,num:isoWeek(x.lundi),du:x.lundi<a?a:x.lundi,au:addDays(x.lundi,6)>b?b:addDays(x.lundi,6)}));
   return {prods,weeks,T:T0,days:days.size,people:people.size,suns:[...suns].sort()};
 }
@@ -1136,14 +1244,22 @@ function analyse(list,a,b){
 function anaRow(p,tot,smic,prev){
   const l=p.l,u=l.mode==="heure"?"h":l.mode==="colis"?"colis":"unité";
   const eph=p.h>0?p.m/p.h:null;
-  return {p,nom:l.nom,mode:MODE_LABEL[l.mode],heure:l.mode==="heure",
+  const cq=l.mode==="heure"&&p.cq,cqe=cq&&cq.est>0,cqok=cq&&cq.total>0;
+  const r0={p,nom:l.nom,mode:MODE_LABEL[l.mode],heure:l.mode==="heure",
     qte:l.mode==="heure"?fmtH(p.q):fmtN(p.q)+" "+unitShort(l.mode,p.q,"fr"),
     heures:p.h>0?(p.est?"≈ ":"")+fmtH(p.h):"—",
     unit:p.q>0?fmtE(p.m/p.q)+" / "+u:"—",
     botte:l.mode==="colis"&&p.bottes>0?fmtP(Math.round(p.m/p.bottes*1000)/1000):"—",
     rend:l.mode!=="heure"&&p.h>0?fmtN(Math.round(p.q/p.h*(l.mode==="colis"?10:1))/(l.mode==="colis"?10:1))+(l.mode==="colis"?" colis/h":" u./h"):"—",
     eph:eph==null?"—":fmtE(eph)+" / h",alert:!!(smic&&eph!=null&&eph+0.005<smic),
-    part:tot>0?fmtPct(p.m/tot*100):"—",evol:evol(p.m,prev),w:tot>0?p.m/tot:0};
+    part:tot>0?fmtPct(p.m/tot*100):"—",evol:evol(p.m,prev),w:tot>0?p.m/tot:0,colisEst:!!cqe};
+  /* produit à l'heure avec colis de l'équipe : on montre aussi les colis, le coût par colis et les colis par heure */
+  if(cqok){
+    r0.qte=(p.q>0?fmtH(p.q)+"<br>":"")+fmtCol(cq.total,cqe)+" colis"+(cqe?EST:"");
+    if(p.q>0)r0.unit=(cqe?`<span class="estv">≈ ${fmtE(p.m/cq.total)}</span>`:fmtE(p.m/cq.total))+" / colis"+(cqe?EST:"");
+    if(p.h>0)r0.rend=(cqe?`<span class="estv">≈ ${fmtN(Math.round(cq.total/p.h*10)/10)}</span>`:fmtN(Math.round(cq.total/p.h*10)/10))+" colis/h"+(cqe?EST:"");
+  }else if(cq&&cq.unknown)r0.qte=fmtH(p.q)+`<br><span class="muted">colis non saisis</span>`;
+  return r0;
 }
 /* points d'attention du mois (fiche imprimée) */
 function anaPoints(A,rows,smic){
@@ -1153,6 +1269,9 @@ function anaPoints(A,rows,smic){
   if(A.T.hh>0){const m=A.prods.filter(p=>p.l.mode==="heure").reduce((s,p)=>s+p.m,0);out.push(`<b>Travail à l'heure</b> : ${fmtH(A.T.hh)}, ${fmtPct(A.T.cout>0?m/A.T.cout*100:0)} du coût.`)}
   if(A.suns.length)out.push(`<b>Dimanches travaillés</b> : ${A.suns.map(d=>esc(fmtDay(d))).join(", ")}.`);
   if(A.T.missing)out.push(`<span class="al">Prix manquants</span> : certains montants sont incomplets.`);
+  const est=A.prods.filter(p=>p.cq&&p.cq.est>0).map(p=>p.l.nom);
+  if(est.length)out.push(`<b>Colis estimés</b> ${EST} : ${esc(est.join(", "))} (colis de l'équipe non saisis à chaque demi-journée).`);
+  if(A.T.cqUnknown.length)out.push(`<b>Colis non saisis</b> : ${esc(A.T.cqUnknown.join(", "))}.`);
   return out;
 }
 function viewAnalytics(){
@@ -1175,19 +1294,19 @@ function viewAnalytics(){
   const pm=esc(pm0),ev=(c,p)=>{const x=evol(c,p);return x?x+" par rapport à "+pm:"pas de comparaison possible"};
   const tiles=`<div class="tile money"><div class="v">${fmtE(T0.cout)}</div><div class="l">coût total · ${ev(T0.cout,B.T.cout)}</div></div>
     <div class="tile"><div class="v">${fmtH(T0.pres)}</div><div class="l">de présence · ${A.days} jour${A.days>1?"s":""} travaillé${A.days>1?"s":""}</div></div>
-    <div class="tile"><div class="v">${fmtN(T0.colis)}</div><div class="l">colis${T0.unites?" · + "+fmtN(T0.unites)+" "+unitShort("unite",T0.unites,"fr"):""}</div></div>
+    <div class="tile"><div class="v">${fmtCol(T0.colisTot,T0.colisHEst>0)}${T0.colisHEst>0?EST:""}</div><div class="l">colis${T0.colisH?" · dont "+fmtN(Math.round(T0.colisH))+" à l'heure":""}${T0.unites?" · + "+fmtN(T0.unites)+" "+unitShort("unite",T0.unites,"fr"):""}</div></div>
     <div class="tile"><div class="v">${T0.pres>0?fmtE(T0.cout/T0.pres):"—"}</div><div class="l">coût moyen de l'heure${smic?" · SMIC "+fmtE(smic):""}</div></div>
     <div class="tile"><div class="v">${A.people}</div><div class="l">saisonnier${A.people>1?"s":""}${T0.abs?" · "+T0.abs+" ½ j. d'absence":""}</div></div>`;
   const max=Math.max(...A.prods.map(p=>p.m),0.01);
   const bars=rows.map(r=>`<div class="abar"><div class="nm" title="${esc(r.nom)}">${esc(r.nom)}</div><div class="tr"><div class="fl ${r.heure?"h":""}" style="width:${(r.p.m/max*100).toFixed(1)}%"></div></div><div class="v">${fmtE(r.p.m)} · ${r.part}</div></div>`).join("");
   const wmax=Math.max(...A.weeks.map(w=>w.cout),0.01);
-  const wk=A.weeks.map(w=>`<div title="Du ${esc(fmtDay(w.du))} au ${esc(fmtDay(w.au))}">${fmtE0(w.cout)}<i style="height:${Math.round(w.cout/wmax*130)}px"></i></div>`).join("");
+  const wk=A.weeks.map(w=>`<div title="Du ${esc(fmtDay(w.du))} au ${esc(fmtDay(w.au))} · ${fmtN(Math.round(w.colis))} colis${w.est?" (en partie estimés)":""}">${fmtE0(w.cout)}<i style="height:${Math.round(w.cout/wmax*130)}px"></i></div>`).join("");
   const wl=A.weeks.map(w=>`<div>S${w.num}</div>`).join("");
-  const cmp=B.days?`<b>Par rapport à ${pm} :</b> coût ${evol(T0.cout,B.T.cout)||"—"}, heures ${evol(T0.pres,B.T.pres)||"—"}, colis ${evol(T0.colis,B.T.colis)||"—"}.`:`Aucune saisie en ${pm} : pas de comparaison.`;
+  const cmp=B.days?`<b>Par rapport à ${pm} :</b> coût ${evol(T0.cout,B.T.cout)||"—"}, heures ${evol(T0.pres,B.T.pres)||"—"}, colis ${evol(T0.colisTot,B.T.colisTot)||"—"}${T0.colisHEst>0||B.T.colisHEst>0?" (en partie estimés)":""}.`:`Aucune saisie en ${pm} : pas de comparaison.`;
   const tr=rows.map(r=>`<tr><td><b>${esc(r.nom)}</b>${r.p.missing?` <span class="badge warn" title="Prix manquant">?</span>`:""}</td><td><span class="badge ${r.heure?"ok":"role"}">${r.mode}</span></td>
     <td class="n">${r.qte}</td><td class="n">${r.heures}</td><td class="n eur">${fmtE(r.p.m)}</td><td class="n">${r.unit}</td><td class="n">${r.botte}</td><td class="n">${r.rend}</td>
     <td class="n ${r.alert?"alert-t":""}">${r.eph}${r.alert?" ⚠":""}</td><td class="n">${r.part}</td><td class="n">${r.evol||"—"}</td></tr>`).join("");
-  const foot=`<tr><td>Total</td><td></td><td class="n">${fmtN(T0.colis)} colis${T0.unites?" · "+fmtN(T0.unites)+" u.":""}</td><td class="n">${fmtH(T0.pres)}</td><td class="n">${fmtE(T0.cout)}</td><td></td><td></td><td></td><td class="n">${T0.pres>0?fmtE(T0.cout/T0.pres)+" / h":"—"}</td><td class="n">100 %</td><td class="n">${evol(T0.cout,B.T.cout)||"—"}</td></tr>`;
+  const foot=`<tr><td>Total</td><td></td><td class="n">${fmtCol(T0.colisTot,T0.colisHEst>0)} colis${T0.colisHEst>0?EST:""}${T0.unites?" · "+fmtN(T0.unites)+" u.":""}</td><td class="n">${fmtH(T0.pres)}</td><td class="n">${fmtE(T0.cout)}</td><td></td><td></td><td></td><td class="n">${T0.pres>0?fmtE(T0.cout/T0.pres)+" / h":"—"}</td><td class="n">100 %</td><td class="n">${evol(T0.cout,B.T.cout)||"—"}</td></tr>`;
   const cards=rows.map(r=>`<div class="card"><div class="hd"><span>${esc(r.nom)} <span class="muted" style="font-weight:500;font-size:.8rem">· ${r.mode}</span></span><span class="eur">${fmtE(r.p.m)}</span></div>
     <div class="tr"><div class="fl ${r.heure?"h":""}" style="width:${(r.p.m/max*100).toFixed(1)}%"></div></div>
     <div class="meta">${r.heure?`${r.qte} · ${r.unit}`:`${r.qte} · ${r.heures} · ${r.unit} · ${r.rend}`} · <span class="${r.alert?"alert-t":""}">${r.heure?"":r.eph+" · "}${r.alert?"⚠ ":""}</span>${r.part}${r.evol?" · "+r.evol+" / "+pm:""}</div></div>`).join("");
@@ -1201,7 +1320,7 @@ function viewAnalytics(){
     <div><h3>Coût de production par produit</h3>
       <div class="tscroll det"><table class="tpaie tana"><thead><tr><th>Produit</th><th>Mode</th><th class="n">Quantité</th><th class="n">Heures</th><th class="n">Coût total</th><th class="n">Coût unitaire</th><th class="n">Coût / botte</th><th class="n">Rendement</th><th class="n">Coût / heure</th><th class="n">Part</th><th class="n">/ ${pm}</th></tr></thead><tbody>${tr}</tbody><tfoot>${foot}</tfoot></table></div>
       <div class="cards">${cards}</div>
-      <p class="muted" style="font-size:.8rem;margin-top:6px">≈ Heures estimées : pour les produits au colis et à l'unité, la présence de la demi-journée (moins les heures « à l'heure ») est répartie entre les produits récoltés, au prorata des montants.${T0.libre>=0.01?` ${fmtH(T0.libre)} de présence sans production ne sont affectées à aucun produit.`:""}${smic?` <span class="alert-t">⚠ En rouge</span> : coût de l'heure inférieur au SMIC.`:""}</p></div>
+      <p class="muted" style="font-size:.8rem;margin-top:6px">≈ Heures estimées : pour les produits au colis et à l'unité, la présence de la demi-journée (moins les heures « à l'heure ») est répartie entre les produits récoltés, au prorata des montants.${T0.libre>=0.01?` ${fmtH(T0.libre)} de présence sans production ne sont affectées à aucun produit.`:""}${smic?` <span class="alert-t">⚠ En rouge</span> : coût de l'heure inférieur au SMIC.`:""}${T0.colisH>0||T0.cqUnknown.length?` ${EST} : colis de l'équipe non saisis à certaines demi-journées, extrapolés à partir des colis par heure des demi-journées saisies (ce n'est pas une valeur réelle).`:""}</p></div>
   </div>`;
 }
 
@@ -1280,6 +1399,7 @@ function viewProduits(){
           <label class="f">Nom (portugais)<input id="el-nompt" data-keep value="${F("el-nompt")}"></label>
           <label class="f">Mode de paie${modeSel("el-mode",S.form["el-mode"])}</label>
           ${HAS_BPC()&&S.form["el-mode"]==="colis"?`<label class="f">Bottes par colis<input id="el-bpc" data-keep type="number" inputmode="numeric" min="1" step="1" value="${F("el-bpc")}" required></label>`:""}
+          ${HAS_CC()&&S.form["el-mode"]==="heure"?`<label class="f" style="flex-direction:row;align-items:center;gap:8px;min-height:44px"><input type="checkbox" id="el-cc" ${S.form["el-cc"]?"checked":""} style="width:22px;height:22px"> Compter les colis de l'équipe</label>`:""}
           <label class="f">Nouveau prix (€ / ${S.form["el-mode"]==="colis"?"botte":S.form["el-mode"]==="heure"?"heure":"unité"})<input id="el-prix" data-keep type="number" inputmode="decimal" min="0" step="0.000001" value="${F("el-prix")}" placeholder="inchangé"></label>
           <label class="f">${HAS_TBPC?"Prix et bottes à partir du":"Prix à partir du"}<input id="el-depuis" data-keep type="date" value="${F("el-depuis")}"></label>
           <div class="row" style="gap:8px"><button class="btn sm primary">Enregistrer</button><button type="button" class="btn sm" data-act="cfg-cancel">Annuler</button><button type="button" class="btn sm danger" data-act="del-l">Supprimer</button></div>
@@ -1287,7 +1407,7 @@ function viewProduits(){
         </form></td></tr>`;
       }
       return `<tr><td style="width:84px"><button class="btn ico" data-move="${l.id}|-1" ${i?"":"disabled"} aria-label="Monter">↑</button> <button class="btn ico" data-move="${l.id}|1" ${i<ls.length-1?"":"disabled"} aria-label="Descendre">↓</button></td>
-        <td><b>${esc(l.nom)}</b></td><td class="muted">${esc(l.nom_pt||"—")}</td><td>${priceCell(l)}</td>
+        <td><b>${esc(l.nom)}</b>${l.mode==="heure"&&l.compte_colis?` <span class="badge role" title="Les colis de l'équipe sont saisis sous la liste des saisonniers">colis équipe</span>`:""}</td><td class="muted">${esc(l.nom_pt||"—")}</td><td>${priceCell(l)}</td>
         <td>${l.actif?`<span class="badge ok">Actif</span>`:`<span class="badge off">Masqué</span>`}</td>
         <td><button class="btn sm" data-edit-l="${l.id}">Modifier</button> <button class="btn sm" data-toggle-l="${l.id}">${l.actif?"Masquer":"Réactiver"}</button></td></tr>`;
     }).join("");
@@ -1512,22 +1632,23 @@ function printAna(){
   const rows=A.prods.map(p=>anaRow(p,T0.cout,smic,prevM[p.l.id]));
   const ev=(c,p)=>evol(c,p)?evol(c,p)+" / "+pm:"—";
   const tile=(v,l,c)=>`<div class="${c||""}"><b>${v}</b>${l}</div>`;
-  const tr=rows.map(r=>`<tr><td><b>${esc(r.nom)}</b></td><td>${r.mode}</td><td class="n nw">${r.qte}</td><td class="n nw">${r.heures}</td><td class="n nw"><b>${fmtE(r.p.m)}</b></td><td class="n nw">${r.unit}</td><td class="n nw">${r.rend}</td><td class="n nw ${r.alert?"al":""}">${r.eph}</td><td class="n nw">${r.part}</td><td class="n nw">${r.evol||"—"}</td></tr>`).join("");
-  const wk=A.weeks.map(w=>`<tr><td class="nw">S${w.num} · ${esc(fmtDay(w.du))} – ${esc(fmtDay(w.au))}</td><td class="n nw">${fmtH(w.pres)}</td><td class="n nw">${fmtN(w.colis)}</td><td class="n nw">${fmtE(w.cout)}</td></tr>`).join("");
+  const tr=rows.map(r=>`<tr><td><b>${esc(r.nom)}</b></td><td>${r.mode}</td><td class="n">${r.qte}</td><td class="n">${r.heures}</td><td class="n"><b>${fmtE(r.p.m)}</b></td><td class="n">${r.unit}</td><td class="n">${r.rend}</td><td class="n ${r.alert?"al":""}">${r.eph}</td><td class="n">${r.part}</td><td class="n">${r.evol||"—"}</td></tr>`).join("");
+  const wk=A.weeks.map(w=>`<tr><td class="nw">S${w.num} · ${esc(fmtDay(w.du))} – ${esc(fmtDay(w.au))}</td><td class="n nw">${fmtH(w.pres)}</td><td class="n">${fmtCol(w.colis,w.est)}${w.est?EST:""}</td><td class="n">${fmtE(w.cout)}</td></tr>`).join("");
   const pts=anaPoints(A,rows,smic);
-  document.getElementById("printzone").innerHTML=`<div class="pf">
+  document.getElementById("printzone").innerHTML=`<div class="pf pf-ana">
     <div class="pf-head"><div><div class="pf-tag">SCEA Guidal · Bouafle</div><h1>Coûts de production</h1></div>
       <div class="pf-who"><b>${esc(cap(monthLabel(a)))}</b><br><span class="pf-small">Récapitulatif mensuel · du ${esc(fmtDate(a))} au ${esc(fmtDate(b))}</span></div></div>
-    <div class="pf-tiles">${tile(fmtE(T0.cout),"coût total · "+ev(T0.cout,B.T.cout),"t")}${tile(fmtH(T0.pres),"de présence · "+ev(T0.pres,B.T.pres))}${tile(fmtN(T0.colis),"colis · "+ev(T0.colis,B.T.colis))}${T0.unites?tile(fmtN(T0.unites),"unités"):""}${tile(T0.pres>0?fmtE(T0.cout/T0.pres):"—","coût moyen / h"+(smic?" · SMIC "+fmtE(smic):""),"m")}${tile(A.people,"saisonniers · "+A.days+" j")}</div>
+    <div class="pf-tiles">${tile(fmtE(T0.cout),"coût total · "+ev(T0.cout,B.T.cout),"t")}${tile(fmtH(T0.pres),"de présence · "+ev(T0.pres,B.T.pres))}${tile(fmtCol(T0.colisTot,T0.colisHEst>0)+(T0.colisHEst>0?EST:""),"colis · "+ev(T0.colisTot,B.T.colisTot))}${T0.unites?tile(fmtN(T0.unites),"unités"):""}${tile(T0.pres>0?fmtE(T0.cout/T0.pres):"—","coût moyen / h"+(smic?" · SMIC "+fmtE(smic):""),"m")}${tile(A.people,"saisonniers · "+A.days+" j")}</div>
     <h2>Coût de production par produit</h2>
-    <table><thead><tr><th>Produit</th><th>Mode</th><th class="n">Quantité</th><th class="n">Heures</th><th class="n">Coût total</th><th class="n">Coût unitaire</th><th class="n">Rendement</th><th class="n">€ / h</th><th class="n">Part</th><th class="n">/ ${esc(pm)}</th></tr></thead><tbody>${tr}</tbody>
-      <tfoot><tr class="tot"><td>Total</td><td></td><td class="n nw">${fmtN(T0.colis)} colis</td><td class="n nw">${fmtH(T0.pres)}</td><td class="n nw">${fmtE(T0.cout)}</td><td></td><td></td><td class="n nw">${T0.pres>0?fmtE(T0.cout/T0.pres):"—"}</td><td class="n">100 %</td><td class="n nw">${evol(T0.cout,B.T.cout)||"—"}</td></tr></tfoot></table>
+    <table><colgroup><col style="width:14%"><col style="width:8%"><col style="width:12%"><col style="width:9%"><col style="width:11%"><col style="width:12%"><col style="width:10%"><col style="width:9%"><col style="width:7%"><col style="width:8%"></colgroup>
+      <thead><tr><th>Produit</th><th>Mode</th><th class="n">Quantité</th><th class="n">Heures</th><th class="n">Coût total</th><th class="n">Coût unitaire</th><th class="n">Rendement</th><th class="n">€ / h</th><th class="n">Part</th><th class="n">/ ${esc(pm)}</th></tr></thead><tbody>${tr}</tbody>
+      <tfoot><tr class="tot"><td>Total</td><td></td><td class="n">${fmtCol(T0.colisTot,T0.colisHEst>0)} colis${T0.colisHEst>0?EST:""}</td><td class="n">${fmtH(T0.pres)}</td><td class="n nw">${fmtE(T0.cout)}</td><td></td><td></td><td class="n nw">${T0.pres>0?fmtE(T0.cout/T0.pres):"—"}</td><td class="n">100 %</td><td class="n nw">${evol(T0.cout,B.T.cout)||"—"}</td></tr></tfoot></table>
     <div class="pf-2">
-      <div><h2>Par semaine</h2><table><thead><tr><th>Semaine</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Coût</th></tr></thead><tbody>${wk}</tbody>
-        <tfoot><tr class="tot"><td>Total</td><td class="n nw">${fmtH(T0.pres)}</td><td class="n">${fmtN(T0.colis)}</td><td class="n nw">${fmtE(T0.cout)}</td></tr></tfoot></table></div>
+      <div><h2>Par semaine</h2><table><colgroup><col style="width:40%"><col style="width:20%"><col style="width:18%"><col style="width:22%"></colgroup><thead><tr><th>Semaine</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Coût</th></tr></thead><tbody>${wk}</tbody>
+        <tfoot><tr class="tot"><td>Total</td><td class="n nw">${fmtH(T0.pres)}</td><td class="n">${fmtCol(T0.colisTot,T0.colisHEst>0)}</td><td class="n">${fmtE(T0.cout)}</td></tr></tfoot></table></div>
       <div><h2>Points d'attention</h2>${pts.length?`<ul>${pts.map(x=>`<li>${x}</li>`).join("")}</ul>`:`<p>Rien à signaler.</p>`}</div>
     </div>
-    <p class="pf-small" style="margin-top:10px">≈ Heures estimées pour les produits au colis et à l'unité : présence de la demi-journée, moins les heures « à l'heure », répartie entre les produits au prorata des montants. Coût = paie versée aux saisonniers, hors charges.</p>
+    <p class="pf-small" style="margin-top:10px">≈ Heures estimées pour les produits au colis et à l'unité : présence de la demi-journée, moins les heures « à l'heure », répartie entre les produits au prorata des montants. Coût = paie versée aux saisonniers, hors charges.${T0.colisH>0?` ${EST} = colis de l'équipe non saisis à certaines demi-journées, extrapolés à partir des colis par heure saisis : valeur approchée, pas réelle.`:""}</p>
     <div class="pf-small" style="margin-top:4px">Édité le ${esc(new Intl.DateTimeFormat("fr-FR",{dateStyle:"long",timeStyle:"short"}).format(new Date()))} par ${esc(S.profil.nom)}</div>
   </div>`;
   window.print();
@@ -1657,22 +1778,23 @@ async function doAnaXlsx(){
   const styleRow=(ws,r,ncol,st)=>{for(let c=0;c<ncol;c++){const x=XLSX.utils.encode_cell({r,c});if(!ws[x])ws[x]={t:"s",v:""};ws[x].s=st}};
   const wb=XLSX.utils.book_new();
   const syn=[["SCEA Guidal · Coûts de production"],["Mois : "+monthLabel(a)+" ("+fmtDate(a)+" au "+fmtDate(b)+")"],[],["Indicateur","Ce mois","Comparaison : "+pm+" ("+fmtDate(pa)+" au "+fmtDate(pb)+")"],
-    ["Coût total (€)",r2(T0.cout),r2(B.T.cout)],["Heures de présence",h2(T0.pres),h2(B.T.pres)],["Colis",T0.colis,B.T.colis],["Unités",T0.unites,B.T.unites],
+    ["Coût total (€)",r2(T0.cout),r2(B.T.cout)],["Heures de présence",h2(T0.pres),h2(B.T.pres)],["Colis (total)",Math.round(T0.colisTot),Math.round(B.T.colisTot)],["dont colis de l'équipe (produits à l'heure)",Math.round(T0.colisH),Math.round(B.T.colisH)],["dont colis estimés (non saisis, extrapolés)",Math.round(T0.colisHEst),Math.round(B.T.colisHEst)],["Unités",T0.unites,B.T.unites],
     ["Heures à l'heure",h2(T0.hh),h2(B.T.hh)],["Coût moyen de l'heure (€)",T0.pres>0?r2(T0.cout/T0.pres):"",B.T.pres>0?r2(B.T.cout/B.T.pres):""],
     ["Saisonniers",A.people,B.people],["Jours travaillés",A.days,B.days],["Demi-journées d'absence",T0.abs,B.T.abs],["SMIC horaire (€)",smic||"",""],[],
     ["Heures estimées pour les produits au colis et à l'unité : présence de la demi-journée moins les heures « à l'heure », répartie au prorata des montants. Coût = paie versée, hors charges."]];
   const ws1=XLSX.utils.aoa_to_sheet(syn);ws1["!cols"]=[{wch:30},{wch:16},{wch:16}];ws1["A1"].s={font:{bold:true,sz:14,color:{rgb:"1E4736"}}};styleRow(ws1,3,3,HEAD);
   XLSX.utils.book_append_sheet(wb,ws1,"Synthèse");
-  const pr=[["Produit","Mode de paie","Quantité","Unité","Heures","Heures estimées","Coût (€)","Coût unitaire (€)","Coût par botte (€)","Rendement (par heure)","Coût de l'heure (€)","Part du coût (%)","Coût "+pm+" (€)","Sous le SMIC"]];
+  const pr=[["Produit","Mode de paie","Quantité","Unité","Heures","Heures estimées","Coût (€)","Coût unitaire (€)","Coût par botte (€)","Rendement (par heure)","Coût de l'heure (€)","Part du coût (%)","Coût "+pm+" (€)","Sous le SMIC","Colis de l'équipe","dont colis estimés","Coût par colis (€)","Colis par heure"]];
   for(const p of A.prods){const l=p.l,r=anaRow(p,T0.cout,smic,prevM[l.id]);
     pr.push([l.nom,MODE_LABEL[l.mode],p.q,l.mode==="heure"?"h":l.mode==="colis"?"colis":"unités",h2(p.h),p.est?"Oui":"",r2(p.m),p.q>0?r6(p.m/p.q):"",l.mode==="colis"&&p.bottes>0?r6(p.m/p.bottes):"",
-      l.mode!=="heure"&&p.h>0?h2(p.q/p.h):"",p.h>0?r2(p.m/p.h):"",T0.cout>0?h2(p.m/T0.cout*100):"",prevM[l.id]!=null?r2(prevM[l.id]):"",r.alert?"Oui":""])}
-  pr.push(["TOTAL","","","",h2(T0.pres),"",r2(T0.cout),"","","",T0.pres>0?r2(T0.cout/T0.pres):"",100,r2(B.T.cout),""]);
+      l.mode!=="heure"&&p.h>0?h2(p.q/p.h):"",p.h>0?r2(p.m/p.h):"",T0.cout>0?h2(p.m/T0.cout*100):"",prevM[l.id]!=null?r2(prevM[l.id]):"",r.alert?"Oui":"",
+      p.cq&&p.cq.total>0?Math.round(p.cq.total):"",p.cq&&p.cq.est>0?Math.round(p.cq.est):"",p.cq&&p.cq.total>0?r2(p.m/p.cq.total):"",p.cq&&p.cq.total>0&&p.h>0?h2(p.cq.total/p.h):""])}
+  pr.push(["TOTAL","","","",h2(T0.pres),"",r2(T0.cout),"","","",T0.pres>0?r2(T0.cout/T0.pres):"",100,r2(B.T.cout),"",Math.round(T0.colisH)||"",Math.round(T0.colisHEst)||"","",""]);
   const ws2=XLSX.utils.aoa_to_sheet(pr);ws2["!cols"]=[{wch:18},{wch:12},...pr[0].slice(2).map(()=>({wch:14}))];styleRow(ws2,0,pr[0].length,HEAD);styleRow(ws2,pr.length-1,pr[0].length,TOT);
   XLSX.utils.book_append_sheet(wb,ws2,"Par produit");
-  const se=[["Semaine","Du","Au","Heures de présence","Colis","Unités","Coût (€)"]];
-  for(const w of A.weeks)se.push(["S"+w.num,parse(w.du),parse(w.au),h2(w.pres),w.colis,w.unites,r2(w.cout)]);
-  se.push(["TOTAL","","",h2(T0.pres),T0.colis,T0.unites,r2(T0.cout)]);
+  const se=[["Semaine","Du","Au","Heures de présence","Colis","Unités","Coût (€)","Colis en partie estimés"]];
+  for(const w of A.weeks)se.push(["S"+w.num,parse(w.du),parse(w.au),h2(w.pres),Math.round(w.colis),w.unites,r2(w.cout),w.est?"Oui":""]);
+  se.push(["TOTAL","","",h2(T0.pres),Math.round(T0.colisTot),T0.unites,r2(T0.cout),T0.colisHEst>0?"Oui":""]);
   const ws3=XLSX.utils.aoa_to_sheet(se,{cellDates:true,dateNF:"dd/mm/yyyy"});ws3["!cols"]=se[0].map(()=>({wch:16}));styleRow(ws3,0,se[0].length,HEAD);styleRow(ws3,se.length-1,se[0].length,TOT);
   for(let i=1;i<se.length-1;i++)for(const c of [1,2]){const x=XLSX.utils.encode_cell({r:i,c});if(ws3[x])ws3[x].z="dd/mm/yyyy"}
   XLSX.utils.book_append_sheet(wb,ws3,"Par semaine");
@@ -1788,6 +1910,7 @@ document.addEventListener("click",async e=>{
     S.halfOk="";S.shalf=t.dataset.shalf;S.shalfAuto=false;if(S.selected)loadDraft();render();return}
   if(t.dataset.half){S.half=t.dataset.half;render();return}
   if(t.dataset.qdel){queueSave(queueAll().filter(x=>x.key!==t.dataset.qdel));S.day=null;loadDay();return}
+  if(t.dataset.cstep){const id=t.dataset.cleg;const cur=num(S.cq[id]);const v=Math.max(0,Math.round(((cur>0?cur:0)+Number(t.dataset.cstep))*100)/100);S.cq[id]=v?String(v):"";const inp=document.getElementById("cq-"+id);if(inp){inp.value=fmtIn(S.cq[id]);inp.closest(".qrow").classList.toggle("filled",v>0)}return}
   if(t.dataset.step){const id=t.dataset.leg;const cur=num(S.draft[id]);const v=Math.max(0,Math.round(((cur>0?cur:0)+Number(t.dataset.step))*100)/100);S.draft[id]=v||"";S.bigOk="";const inp=document.getElementById("q-"+id);if(inp)inp.value=fmtIn(S.draft[id]);updMeter();return}
   if(t.dataset.period){S.period=t.dataset.period;loadRange();return}
   if(t.dataset.sfilter){S.sFilter=t.dataset.sfilter;render();return}
@@ -1797,7 +1920,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.move){const [id,dir]=t.dataset.move.split("|");moveLegume(id,Number(dir));return}
   if(t.dataset.toggleS){const p=S.saisonniers.find(x=>x.id===t.dataset.toggleS);if(await run(sb.from("saisonniers").update({actif:!p.actif}).eq("id",Number(p.id)),p.actif?"Marqué parti":"Réactivé")){await loadRef();render()}return}
   if(t.dataset.toggleL){const l=S.legumes.find(x=>x.id===t.dataset.toggleL);if(await run(sb.from("legumes").update({actif:!l.actif}).eq("id",Number(l.id)))){await loadRef();render()}return}
-  if(t.dataset.editL){const l=S.legumes.find(x=>x.id===t.dataset.editL);S.editCfg={kind:"l",id:l.id};S.form["el-nom"]=l.nom;S.form["el-nompt"]=l.nom_pt||"";S.form["el-mode"]=l.mode;S.form["el-bpc"]=bpcAt(l,today());S.form["el-prix"]="";S.form["el-depuis"]=today();render();return}
+  if(t.dataset.editL){const l=S.legumes.find(x=>x.id===t.dataset.editL);S.editCfg={kind:"l",id:l.id};S.form["el-nom"]=l.nom;S.form["el-nompt"]=l.nom_pt||"";S.form["el-mode"]=l.mode;S.form["el-cc"]=!!l.compte_colis;S.form["el-bpc"]=bpcAt(l,today());S.form["el-prix"]="";S.form["el-depuis"]=today();render();return}
   if(t.dataset.editU){const p=S.profils.find(x=>x.id===t.dataset.editU);S.editCfg={kind:"u",id:p.id};S.form["eu-nom"]=p.nom;S.form["eu-ident"]=p.identifiant;S.form["eu-role"]=p.role;render();return}
   if(t.dataset.pw){S.editCfg={kind:"pw",id:t.dataset.pw};S.form["pw-new"]="";render();return}
   if(t.dataset.toggleU){const p=S.profils.find(x=>x.id===t.dataset.toggleU);if(await run(sb.from("profils").update({actif:!p.actif}).eq("id",p.id),p.actif?"Compte désactivé":"Compte réactivé")){await loadProfils();render()}return}
@@ -1862,6 +1985,7 @@ document.addEventListener("click",async e=>{
     case "anext":S.aMois=addMonth(S.aMois,1);loadAna();break;
     case "anow":S.aMois=monthRange(today())[0];loadAna();break;
     case "xlsx-a":doAnaXlsx();break;
+    case "save-cq":saveCq();break;
     case "print-a":printAna();break;
   }
 });
@@ -1869,6 +1993,8 @@ document.addEventListener("input",e=>{
   const t=e.target;
   if(t.id==="f-search"){S.search=t.value;render()}
   else if(t.id==="f-ssearch"){S.sSearch=t.value;render()}
+  else if(t.dataset&&t.dataset.cq){S.cq[t.dataset.cq]=t.value;t.closest(".qrow").classList.toggle("filled",num(t.value)>0)}
+  else if(t.id==="el-cc"){S.form["el-cc"]=t.checked}
   else if(t.dataset&&t.dataset.q){S.draft[t.dataset.q]=t.value;S.bigOk="";updMeter();saveBrouillon()}
   else if(t.dataset&&t.dataset.h){S.hd[t.dataset.h]=t.value;S.prefilled=false;saveBrouillon();const pn=document.getElementById("prefill-note");if(pn)pn.hidden=true;if(t.value){t.classList.remove("err");const m=document.getElementById("h-msg");if(m&&S.hd.d&&S.hd.f)m.hidden=true}updMeter()}
   else if(t.dataset&&"keep" in t.dataset){S.form[t.id]=t.value}
@@ -1911,7 +2037,7 @@ document.addEventListener("submit",async e=>{
       const oldBpc=Number(l.bottes_par_colis)||1;
       const newBpc=mode==="colis"&&HAS_BPC()?Math.max(1,Math.round(num(v("el-bpc"))||oldBpc)):1;
       const bpcChange=mode==="colis"&&HAS_BPC()&&newBpc!==bpcAt(l,depuis);
-      const upd={nom,nom_pt,mode};if(l.mode!==mode)upd.ordre=MODES.indexOf(mode)*100+S.legumes.filter(x=>x.mode===mode).length+1;
+      const upd={nom,nom_pt,mode};if(HAS_CC())upd.compte_colis=mode==="heure"&&!!S.form["el-cc"];if(l.mode!==mode)upd.ordre=MODES.indexOf(mode)*100+S.legumes.filter(x=>x.mode===mode).length+1;
       /* avec maj-06, le nombre de bottes est daté dans les tarifs ; la fiche produit garde la valeur actuelle */
       if(HAS_BPC()&&(!HAS_TBPC||depuis<=today()||l.mode!==mode))upd.bottes_par_colis=newBpc;
       if(!await run(sb.from("legumes").update(upd).eq("id",Number(id))))break;
