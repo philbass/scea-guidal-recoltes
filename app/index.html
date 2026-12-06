@@ -229,6 +229,28 @@ td .btn.sm,td .btn.ico{min-height:40px}
   td.realise{min-width:150px!important}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Analytics : barres par produit et colonnes par semaine (en CSS, sans bibliothèque) */
+.abars{display:flex;flex-direction:column;gap:9px}
+.abar{display:grid;grid-template-columns:minmax(90px,130px) minmax(0,1fr) 150px;gap:10px;align-items:center;font-size:.85rem}
+.abar .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abar .tr{background:var(--surface-2);border-radius:6px;height:16px;overflow:hidden}
+.abar .fl{height:100%;border-radius:6px;background:var(--green-ink);min-width:2px}
+.abar .fl.h{background:var(--ok-mark)}
+.abar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-bottom:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;background:var(--green-ink)}
+.legend i.h{background:var(--ok-mark)}
+.aweeks{display:flex;align-items:flex-end;gap:10px;height:170px;border-bottom:1px solid var(--line)}
+.aweeks>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;font-size:.72rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.aweeks i{display:block;width:100%;max-width:52px;background:var(--green-ink);border-radius:6px 6px 0 0;min-height:2px}
+.awl{display:flex;gap:10px;font-size:.72rem;color:var(--muted);text-align:center;margin-top:6px}
+.awl>div{flex:1;min-width:0}
+.alert-t{color:var(--red);font-weight:700}
+.tana td:first-child{white-space:nowrap}.tana .badge{font-size:.64rem;padding:2px 7px;letter-spacing:.03em}
+@media (max-width:640px){.abar{grid-template-columns:92px minmax(0,1fr) auto;font-size:.78rem;gap:8px}}
+.card .tr{background:var(--surface-2);border-radius:5px;height:8px;overflow:hidden}
+.card .fl{height:100%;background:var(--green-ink)}.card .fl.h{background:var(--ok-mark)}
 /* Fiche de travail imprimable */
 #printzone{display:none}
 @media print{
@@ -283,6 +305,10 @@ td .btn.sm,td .btn.ico{min-height:40px}
   .pf-alert{padding:3px 6px;margin-top:5px;font-size:8pt}
   .pf-sign{margin-top:12px;gap:20px}
   .pf-sign div{height:42px}
+  /* récapitulatif mensuel des coûts (onglet Analytics) */
+  .pf-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;break-inside:avoid}
+  .pf ul{margin:0;padding-left:14px;line-height:1.45}
+  .pf .al{color:#C61D2D;font-weight:700}
 }
 </style>
 </head>
@@ -394,8 +420,9 @@ const S={session:null,profil:null,booting:true,loginErr:"",loginBusy:false,
   day:null,range:null,mois:null,
   view:"saisie",date:today(),dateAuto:true,search:"",selected:null,draft:{},hd:{d:"",f:""},absent:false,lastH:{},form:{},editCfg:null,
   shalf:autoHalf(),shalfAuto:true,half:"tout",sending:false,netErr:false,offline:false,queue:[],prefilled:false,bigOk:"",halfOk:"",qOpen:false,
-  period:"mois",anchor:today(),lang:"fr",sFilter:"actifs",sSearch:"",selS:null};
-let chan=null,reloadT=null,dayToken=0,rangeToken=0,moisToken=0;
+  period:"mois",anchor:today(),lang:"fr",sFilter:"actifs",sSearch:"",selS:null,
+  ana:null,aMois:""}; /* ana : saisies du mois analysé et du mois précédent (onglet Analytics) */
+let chan=null,reloadT=null,dayToken=0,rangeToken=0,moisToken=0,anaToken=0;
 const SPLASH=document.getElementById("root").innerHTML;
 const SPLASH_UNTIL=Date.now()+1300;
 const splashWait=()=>new Promise(r=>setTimeout(r,Math.max(0,SPLASH_UNTIL-Date.now())));
@@ -713,8 +740,18 @@ async function loadMois(){
   catch(e){if(t===moisToken){S.mois=[];toast(errMsg(e),true)}}
   render();
 }
+/* onglet Analytics : le mois analysé et le mois précédent (pour la comparaison), en une seule lecture */
+const addMonth=(s,n)=>{const d=parse(s);return iso(new Date(d.getFullYear(),d.getMonth()+n,1))};
+async function loadAna(keep){
+  if(!canSup())return;
+  const t=++anaToken;if(!keep){S.ana=null;render()}
+  const a=monthRange(addMonth(S.aMois,-1))[0],b=monthRange(S.aMois)[1];
+  try{const ents=await fetchDays(a,b);if(t!==anaToken)return;S.ana=ents}
+  catch(e){if(t===anaToken){if(!keep)S.ana=[];toast(errMsg(e),true)}}
+  render();
+}
 /* recharge tout ce qui est affiché (après une saisie, une correction…) */
-function reloadData(keep){if(!isSup())loadDay();if(canSup()){loadRange(keep);if(!sameAsMois())loadMois()}}
+function reloadData(keep){if(!isSup())loadDay();if(canSup()){loadRange(keep);if(!sameAsMois())loadMois();if(S.view==="analytics")loadAna(keep)}}
 async function loadProfils(){
   /* le superviseur lit seulement les noms des comptes (colonne « Saisi par ») */
   if(isSup()){const p=await sb.from("profils").select("id,nom,identifiant,role,actif").order("nom");if(!p.error)S.profils=p.data;return}
@@ -761,7 +798,7 @@ async function onSession(session){
   S.session=session;
   if(session&&prev===session.user.id&&S.profil)return;
   if(chan){sb.removeChannel(chan);chan=null}
-  S.profil=null;S.day=null;S.range=null;S.mois=null;S.profils=[];S.selected=null;S.editCfg=null;S.tarifs=[];S.smic=[];S.selS=null;
+  S.profil=null;S.day=null;S.range=null;S.mois=null;S.ana=null;S.aMois=monthRange(today())[0];S.profils=[];S.selected=null;S.editCfg=null;S.tarifs=[];S.smic=[];S.selS=null;
   if(!session){await splashWait();S.booting=false;render();tryStoredCredential();return}
   S.booting=true;render();
   const {data,error}=await sb.from("profils").select("*").eq("id",session.user.id).maybeSingle();
@@ -775,12 +812,12 @@ async function onSession(session){
   if(!prof||!prof.actif){await splashWait();S.profil={blocked:true,actif:false,nom:prof?prof.nom:""};S.booting=false;render();return}
   S.profil=prof;S.queue=queueMine();
   {const b=takeBrouillon();if(b&&b.uid===prof.id)pendingRestore=b}
-  const v=load("guidal.view");S.view=isSup()?"supervision":(isResp()&&["saisie","supervision","saisonniers","produits","equipe"].includes(v))?v:"saisie";
+  const v=load("guidal.view");S.view=isSup()?(v==="analytics"?"analytics":"supervision"):(isResp()&&["saisie","supervision","analytics","saisonniers","produits","equipe"].includes(v))?v:"saisie";
   try{await loadRef();await loadProfils()}catch(e){toast(errMsg(e),true)}
   await splashWait();
   S.booting=false;
   lastToday=today();
-  if(!isSup())loadDay();loadRange();loadMois();subscribe();render();flushQueue();
+  if(!isSup())loadDay();loadRange();loadMois();if(S.view==="analytics")loadAna();subscribe();render();flushQueue();
 }
 /* Biométrie : le téléphone propose le mot de passe enregistré après Face ID / empreinte (Android : Credential Management ; iPhone : trousseau iCloud via le remplissage automatique) */
 let credTried=false;
@@ -847,11 +884,13 @@ function screenLogin(){
     </form></div></div>`;
 }
 function screenApp(){
-  const resp=isResp();const view=resp?S.view:isSup()?"supervision":"saisie";
-  const tabs=[["saisie","Saisie"],["supervision","Supervision"],["saisonniers","Saisonniers"],["produits","Produits et tarifs"],["equipe","Équipe"]];
+  const resp=isResp(),sup=isSup();const view=resp?S.view:sup?(S.view==="analytics"?"analytics":"supervision"):"saisie";
+  /* le superviseur n'a que deux onglets : Supervision et Analytics (lecture seule) */
+  const tabs=resp?[["saisie","Saisie"],["supervision","Supervision"],["analytics","Analytics"],["saisonniers","Saisonniers"],["produits","Produits et tarifs"],["equipe","Équipe"]]:[["supervision","Supervision"],["analytics","Analytics"]];
   let body;
   if(view==="saisie")body=viewSaisie();
   else if(view==="supervision")body=viewSupervision();
+  else if(view==="analytics")body=viewAnalytics();
   else if(view==="saisonniers")body=viewSaisonniers();
   else if(view==="produits")body=viewProduits();
   else body=viewEquipe();
@@ -861,7 +900,7 @@ function screenApp(){
       <div><div class="tag">Terroir &amp; Fraîcheur · depuis 1995</div><h1>SCEA Guidal</h1></div>
       <div class="userbox"><div><div>${esc(S.profil.nom)}</div><div class="role">${roleLabel(S.profil.role,view==="saisie"?S.lang:"fr")}</div></div><div class="row" style="gap:8px">${lang}${resp?`<button class="btn-out" data-act="share" aria-label="Partager l'application"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Partager</button>`:""}<button class="btn-out" data-act="logout">${view==="saisie"?T("logout"):"Déconnexion"}</button></div></div>
     </div></header>
-    ${resp?`<nav class="tabs" aria-label="Espaces"><div class="wrap" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-view="${k}" aria-selected="${view===k}">${l}</button>`).join("")}</div></nav>`:""}
+    ${resp||sup?`<nav class="tabs" aria-label="Espaces"><div class="wrap" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-view="${k}" aria-selected="${view===k}">${l}</button>`).join("")}</div></nav>`:""}
     <main class="wrap">${body}</main>`;
 }
 
@@ -1037,6 +1076,132 @@ function viewSupervision(){
       <p class="muted" style="font-size:.8rem;margin-top:6px">${ro?(S.period==="jour"?"Consultation seule : les corrections sont faites par le responsable.":"Total de la période pour chaque saisonnier."):S.period==="jour"?"Touchez le nom d'un saisonnier (ou « Corriger ») pour corriger sa saisie.":"Total de la période pour chaque saisonnier. Pour corriger une saisie, choisissez « Jour »."}</p></div>
     <div><h3>Paie par saisonnier</h3><div class="tscroll"><table class="tpaie"><thead><tr><th>Saisonnier</th><th class="n">Jours</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Unités</th><th class="n">Heures</th><th class="n">À la tâche</th><th class="n">À l'heure</th><th class="n">Total</th><th class="c">Fiche</th></tr></thead><tbody>${paie}</tbody><tfoot>${foot}</tfoot></table></div></div>
     <details id="qdet" ${S.qOpen?"open":""}><summary>Quantités par produit</summary><div class="tscroll"><table><thead><tr><th>Saisonnier</th>${th}</tr></thead><tbody>${qrows}</tbody><tfoot>${qfoot}</tfoot></table></div></details>
+  </div>`;
+}
+
+/* --- Analytics : coûts de production du mois (responsable et superviseur, lecture seule) ---
+   Coût = montants de paie, calculés comme dans la supervision (lignes arrondies au centime).
+   Heures par produit : exactes pour les produits « à l'heure ». Pour les produits au colis et à l'unité, elles sont ESTIMÉES :
+   présence de la demi-journée moins les heures « à l'heure », répartie entre les produits récoltés au prorata des montants
+   (à parts égales si un prix manque). */
+function isoWeek(s){const d=parse(s);const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+3-((d.getDay()+6)%7));const w1=new Date(t.getFullYear(),0,4);
+  return 1+Math.round(((t-w1)/864e5-3+((w1.getDay()+6)%7))/7)}
+const fmtE0=n=>new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n||0);
+const fmtPct=n=>fmtN(Math.round((n||0)*10)/10)+" %";
+/* évolution par rapport au mois précédent : « +8 % », « −3 % », « stable » ; vide sans base de comparaison */
+function evol(cur,prev){if(!(prev>0))return "";const v=Math.round((cur/prev-1)*100);return v===0?"stable":(v>0?"+":"−")+Math.abs(v)+" %"}
+/* mois analysé et mois de comparaison. Mois en cours : on compare à la même période du mois précédent (du 1er au même jour). */
+function anaRanges(){
+  const [a,b]=monthRange(S.aMois);let [pa,pb]=monthRange(addMonth(S.aMois,-1));const t=today();let pm=monthLabel(pa).split(" ")[0];
+  if(t>=a&&t<b){const n=parse(t).getDate(),c=addDays(pa,n-1);if(c<pb){pb=c;pm=(n>1?"1–"+n:"1er")+" "+pm}}
+  return {a,b,pa,pb,pm};
+}
+function analyse(list,a,b){
+  const P={},W={},days=new Set(),suns=new Set(),people=new Set();
+  const T0={cout:0,pres:0,colis:0,unites:0,hh:0,abs:0,libre:0,missing:false};
+  for(const e of list||[]){
+    if(e.date<a||e.date>b)continue;
+    const h=e.h||{};let act=false;T0.abs+=nAbs(h);
+    const mon=addDays(e.date,-((parse(e.date).getDay()+6)%7));
+    const w=W[mon]||(W[mon]={lundi:mon,cout:0,pres:0,colis:0,unites:0});
+    for(const H of ["matin","am"]){
+      const q=(H==="matin"?e.qm:e.qa)||{};
+      const pres=H==="matin"?(h.xm?0:span(h.md,h.mf)):(h.xa?0:span(h.ad,h.af));
+      const ls=[];let hh=0,base=0,miss=false;
+      for(const [k,v] of Object.entries(q)){const n=Number(v);if(!(n>0))continue;const l=legById(k);if(!l)continue;
+        const m=lineAmount(l,n,e.date);if(m==null){T0.missing=true;if(l.mode!=="heure")miss=true}
+        ls.push({l,n,m:m||0,miss:m==null});if(l.mode==="heure")hh+=n;else base+=m||0}
+      if(pres>0||ls.length)act=true;
+      T0.pres+=pres;w.pres+=pres;
+      const reste=Math.max(0,pres-hh),taches=ls.filter(x=>x.l.mode!=="heure");
+      if(!taches.length)T0.libre+=reste;
+      for(const x of ls){
+        const p=P[x.l.id]||(P[x.l.id]={l:x.l,q:0,m:0,h:0,bottes:0,est:false,missing:false});
+        p.q+=x.n;p.m=r2(p.m+x.m);if(x.miss)p.missing=true;
+        if(x.l.mode==="heure"){p.h+=x.n;T0.hh+=x.n}
+        else{p.h+=reste*(base>0&&!miss?x.m/base:1/taches.length);p.est=true}
+        if(x.l.mode==="colis"){p.bottes+=x.n*bpcAt(x.l,e.date);T0.colis+=x.n;w.colis+=x.n}
+        else if(x.l.mode==="unite"){T0.unites+=x.n;w.unites+=x.n}
+        T0.cout=r2(T0.cout+x.m);w.cout=r2(w.cout+x.m);
+      }
+    }
+    if(act){days.add(e.date);people.add(e.sid);if(isSun(e.date))suns.add(e.date)}
+  }
+  const prods=Object.values(P).sort((x,y)=>y.m-x.m||x.l.nom.localeCompare(y.l.nom,"fr"));
+  const weeks=Object.values(W).filter(x=>x.cout||x.pres).sort((x,y)=>x.lundi.localeCompare(y.lundi))
+    .map(x=>({...x,num:isoWeek(x.lundi),du:x.lundi<a?a:x.lundi,au:addDays(x.lundi,6)>b?b:addDays(x.lundi,6)}));
+  return {prods,weeks,T:T0,days:days.size,people:people.size,suns:[...suns].sort()};
+}
+/* chiffres d'un produit, prêts à afficher (page, fiche imprimée, export) */
+function anaRow(p,tot,smic,prev){
+  const l=p.l,u=l.mode==="heure"?"h":l.mode==="colis"?"colis":"unité";
+  const eph=p.h>0?p.m/p.h:null;
+  return {p,nom:l.nom,mode:MODE_LABEL[l.mode],heure:l.mode==="heure",
+    qte:l.mode==="heure"?fmtH(p.q):fmtN(p.q)+" "+unitShort(l.mode,p.q,"fr"),
+    heures:p.h>0?(p.est?"≈ ":"")+fmtH(p.h):"—",
+    unit:p.q>0?fmtE(p.m/p.q)+" / "+u:"—",
+    botte:l.mode==="colis"&&p.bottes>0?fmtP(Math.round(p.m/p.bottes*1000)/1000):"—",
+    rend:l.mode!=="heure"&&p.h>0?fmtN(Math.round(p.q/p.h*(l.mode==="colis"?10:1))/(l.mode==="colis"?10:1))+(l.mode==="colis"?" colis/h":" u./h"):"—",
+    eph:eph==null?"—":fmtE(eph)+" / h",alert:!!(smic&&eph!=null&&eph+0.005<smic),
+    part:tot>0?fmtPct(p.m/tot*100):"—",evol:evol(p.m,prev),w:tot>0?p.m/tot:0};
+}
+/* points d'attention du mois (fiche imprimée) */
+function anaPoints(A,rows,smic){
+  const out=[];
+  for(const r of rows)if(r.alert)out.push(`<span class="al">${esc(r.nom)}</span> : ${esc(r.eph)}${r.p.est?" (estimé)":""}, sous le SMIC horaire (${fmtE(smic)}).`);
+  if(rows[0]&&A.T.cout>0)out.push(`<b>${esc(rows[0].nom)}</b> : ${esc(rows[0].part)} du coût du mois.`);
+  if(A.T.hh>0){const m=A.prods.filter(p=>p.l.mode==="heure").reduce((s,p)=>s+p.m,0);out.push(`<b>Travail à l'heure</b> : ${fmtH(A.T.hh)}, ${fmtPct(A.T.cout>0?m/A.T.cout*100:0)} du coût.`)}
+  if(A.suns.length)out.push(`<b>Dimanches travaillés</b> : ${A.suns.map(d=>esc(fmtDay(d))).join(", ")}.`);
+  if(A.T.missing)out.push(`<span class="al">Prix manquants</span> : certains montants sont incomplets.`);
+  return out;
+}
+function viewAnalytics(){
+  const {a,b,pa,pb,pm:pm0}=anaRanges();
+  const has=S.ana&&S.ana.some(e=>e.date>=a&&e.date<=b);
+  const head=`<div class="row between"><div><h2>Coûts de production</h2><p class="muted" style="margin-top:2px">Analyse mensuelle de la paie : par produit, en colis, unités et heures.</p></div>
+      <div class="row"><button class="btn" data-act="xlsx-a" ${has?"":"disabled"}>Export Excel</button><button class="btn primary" data-act="print-a" ${has?"":"disabled"}>Imprimer la fiche du mois</button></div></div>
+    <div class="row"><div class="periodnav"><button class="btn sm" data-act="aprev" aria-label="Mois précédent">‹</button>
+      <strong>${esc(cap(monthLabel(a)))}</strong>
+      <button class="btn sm" data-act="anext" aria-label="Mois suivant">›</button>
+      <button class="btn sm ghost" data-act="anow">Ce mois-ci</button></div></div>`;
+  if(!S.ana)return `<div class="stack">${head}<p class="muted">Chargement du mois…</p></div>`;
+  const A=analyse(S.ana,a,b),B=analyse(S.ana,pa,pb);
+  if(!A.days)return `<div class="stack">${head}<div class="panel"><h3>Aucune saisie en ${esc(monthLabel(a))}</h3><p class="muted">Les chiffres apparaissent dès la première saisie du mois.</p></div></div>`;
+  const smic=smicAt(b),T0=A.T;
+  const prevM={};for(const p of B.prods)prevM[p.l.id]=p.m;
+  const rows=A.prods.map(p=>anaRow(p,T0.cout,smic,prevM[p.l.id]));
+  const notes=[];
+  if(T0.missing)notes.push(`<div class="notice warn">Certains produits saisis n'ont pas de prix ce mois-ci : les coûts sont incomplets. ${isResp()?`<button class="btn sm ghost" data-view="produits">Compléter les tarifs →</button>`:"Le responsable doit compléter les tarifs."}</div>`);
+  const pm=esc(pm0),ev=(c,p)=>{const x=evol(c,p);return x?x+" par rapport à "+pm:"pas de comparaison possible"};
+  const tiles=`<div class="tile money"><div class="v">${fmtE(T0.cout)}</div><div class="l">coût total · ${ev(T0.cout,B.T.cout)}</div></div>
+    <div class="tile"><div class="v">${fmtH(T0.pres)}</div><div class="l">de présence · ${A.days} jour${A.days>1?"s":""} travaillé${A.days>1?"s":""}</div></div>
+    <div class="tile"><div class="v">${fmtN(T0.colis)}</div><div class="l">colis${T0.unites?" · + "+fmtN(T0.unites)+" "+unitShort("unite",T0.unites,"fr"):""}</div></div>
+    <div class="tile"><div class="v">${T0.pres>0?fmtE(T0.cout/T0.pres):"—"}</div><div class="l">coût moyen de l'heure${smic?" · SMIC "+fmtE(smic):""}</div></div>
+    <div class="tile"><div class="v">${A.people}</div><div class="l">saisonnier${A.people>1?"s":""}${T0.abs?" · "+T0.abs+" ½ j. d'absence":""}</div></div>`;
+  const max=Math.max(...A.prods.map(p=>p.m),0.01);
+  const bars=rows.map(r=>`<div class="abar"><div class="nm" title="${esc(r.nom)}">${esc(r.nom)}</div><div class="tr"><div class="fl ${r.heure?"h":""}" style="width:${(r.p.m/max*100).toFixed(1)}%"></div></div><div class="v">${fmtE(r.p.m)} · ${r.part}</div></div>`).join("");
+  const wmax=Math.max(...A.weeks.map(w=>w.cout),0.01);
+  const wk=A.weeks.map(w=>`<div title="Du ${esc(fmtDay(w.du))} au ${esc(fmtDay(w.au))}">${fmtE0(w.cout)}<i style="height:${Math.round(w.cout/wmax*130)}px"></i></div>`).join("");
+  const wl=A.weeks.map(w=>`<div>S${w.num}</div>`).join("");
+  const cmp=B.days?`<b>Par rapport à ${pm} :</b> coût ${evol(T0.cout,B.T.cout)||"—"}, heures ${evol(T0.pres,B.T.pres)||"—"}, colis ${evol(T0.colis,B.T.colis)||"—"}.`:`Aucune saisie en ${pm} : pas de comparaison.`;
+  const tr=rows.map(r=>`<tr><td><b>${esc(r.nom)}</b>${r.p.missing?` <span class="badge warn" title="Prix manquant">?</span>`:""}</td><td><span class="badge ${r.heure?"ok":"role"}">${r.mode}</span></td>
+    <td class="n">${r.qte}</td><td class="n">${r.heures}</td><td class="n eur">${fmtE(r.p.m)}</td><td class="n">${r.unit}</td><td class="n">${r.botte}</td><td class="n">${r.rend}</td>
+    <td class="n ${r.alert?"alert-t":""}">${r.eph}${r.alert?" ⚠":""}</td><td class="n">${r.part}</td><td class="n">${r.evol||"—"}</td></tr>`).join("");
+  const foot=`<tr><td>Total</td><td></td><td class="n">${fmtN(T0.colis)} colis${T0.unites?" · "+fmtN(T0.unites)+" u.":""}</td><td class="n">${fmtH(T0.pres)}</td><td class="n">${fmtE(T0.cout)}</td><td></td><td></td><td></td><td class="n">${T0.pres>0?fmtE(T0.cout/T0.pres)+" / h":"—"}</td><td class="n">100 %</td><td class="n">${evol(T0.cout,B.T.cout)||"—"}</td></tr>`;
+  const cards=rows.map(r=>`<div class="card"><div class="hd"><span>${esc(r.nom)} <span class="muted" style="font-weight:500;font-size:.8rem">· ${r.mode}</span></span><span class="eur">${fmtE(r.p.m)}</span></div>
+    <div class="tr"><div class="fl ${r.heure?"h":""}" style="width:${(r.p.m/max*100).toFixed(1)}%"></div></div>
+    <div class="meta">${r.heure?`${r.qte} · ${r.unit}`:`${r.qte} · ${r.heures} · ${r.unit} · ${r.rend}`} · <span class="${r.alert?"alert-t":""}">${r.heure?"":r.eph+" · "}${r.alert?"⚠ ":""}</span>${r.part}${r.evol?" · "+r.evol+" / "+pm:""}</div></div>`).join("");
+  return `<div class="stack">${head}${notes.join("")}
+    <div class="tiles">${tiles}</div>
+    <div class="split wide">
+      <div class="panel"><h3>Répartition des coûts par produit</h3><div class="legend"><span><i></i>Au colis / à l'unité</span><span><i class="h"></i>À l'heure</span></div><div class="abars">${bars}</div></div>
+      <div class="panel"><h3>Coût par semaine</h3><div class="aweeks">${wk}</div><div class="awl">${wl}</div>
+        <div class="notice" style="margin-top:14px">${cmp}</div></div>
+    </div>
+    <div><h3>Coût de production par produit</h3>
+      <div class="tscroll det"><table class="tpaie tana"><thead><tr><th>Produit</th><th>Mode</th><th class="n">Quantité</th><th class="n">Heures</th><th class="n">Coût total</th><th class="n">Coût unitaire</th><th class="n">Coût / botte</th><th class="n">Rendement</th><th class="n">Coût / heure</th><th class="n">Part</th><th class="n">/ ${pm}</th></tr></thead><tbody>${tr}</tbody><tfoot>${foot}</tfoot></table></div>
+      <div class="cards">${cards}</div>
+      <p class="muted" style="font-size:.8rem;margin-top:6px">≈ Heures estimées : pour les produits au colis et à l'unité, la présence de la demi-journée (moins les heures « à l'heure ») est répartie entre les produits récoltés, au prorata des montants.${T0.libre>=0.01?` ${fmtH(T0.libre)} de présence sans production ne sont affectées à aucun produit.`:""}${smic?` <span class="alert-t">⚠ En rouge</span> : coût de l'heure inférieur au SMIC.`:""}</p></div>
   </div>`;
 }
 
@@ -1339,6 +1504,35 @@ function printFiche(sid){
   window.print();
 }
 
+/* ---------- récapitulatif mensuel des coûts (onglet Analytics), une page A4 ---------- */
+function printAna(){
+  const {a,b,pa,pb,pm}=anaRanges();
+  const A=analyse(S.ana,a,b),B=analyse(S.ana,pa,pb);if(!A.days)return;
+  const smic=smicAt(b),T0=A.T,prevM={};for(const p of B.prods)prevM[p.l.id]=p.m;
+  const rows=A.prods.map(p=>anaRow(p,T0.cout,smic,prevM[p.l.id]));
+  const ev=(c,p)=>evol(c,p)?evol(c,p)+" / "+pm:"—";
+  const tile=(v,l,c)=>`<div class="${c||""}"><b>${v}</b>${l}</div>`;
+  const tr=rows.map(r=>`<tr><td><b>${esc(r.nom)}</b></td><td>${r.mode}</td><td class="n nw">${r.qte}</td><td class="n nw">${r.heures}</td><td class="n nw"><b>${fmtE(r.p.m)}</b></td><td class="n nw">${r.unit}</td><td class="n nw">${r.rend}</td><td class="n nw ${r.alert?"al":""}">${r.eph}</td><td class="n nw">${r.part}</td><td class="n nw">${r.evol||"—"}</td></tr>`).join("");
+  const wk=A.weeks.map(w=>`<tr><td class="nw">S${w.num} · ${esc(fmtDay(w.du))} – ${esc(fmtDay(w.au))}</td><td class="n nw">${fmtH(w.pres)}</td><td class="n nw">${fmtN(w.colis)}</td><td class="n nw">${fmtE(w.cout)}</td></tr>`).join("");
+  const pts=anaPoints(A,rows,smic);
+  document.getElementById("printzone").innerHTML=`<div class="pf">
+    <div class="pf-head"><div><div class="pf-tag">SCEA Guidal · Bouafle</div><h1>Coûts de production</h1></div>
+      <div class="pf-who"><b>${esc(cap(monthLabel(a)))}</b><br><span class="pf-small">Récapitulatif mensuel · du ${esc(fmtDate(a))} au ${esc(fmtDate(b))}</span></div></div>
+    <div class="pf-tiles">${tile(fmtE(T0.cout),"coût total · "+ev(T0.cout,B.T.cout),"t")}${tile(fmtH(T0.pres),"de présence · "+ev(T0.pres,B.T.pres))}${tile(fmtN(T0.colis),"colis · "+ev(T0.colis,B.T.colis))}${T0.unites?tile(fmtN(T0.unites),"unités"):""}${tile(T0.pres>0?fmtE(T0.cout/T0.pres):"—","coût moyen / h"+(smic?" · SMIC "+fmtE(smic):""),"m")}${tile(A.people,"saisonniers · "+A.days+" j")}</div>
+    <h2>Coût de production par produit</h2>
+    <table><thead><tr><th>Produit</th><th>Mode</th><th class="n">Quantité</th><th class="n">Heures</th><th class="n">Coût total</th><th class="n">Coût unitaire</th><th class="n">Rendement</th><th class="n">€ / h</th><th class="n">Part</th><th class="n">/ ${esc(pm)}</th></tr></thead><tbody>${tr}</tbody>
+      <tfoot><tr class="tot"><td>Total</td><td></td><td class="n nw">${fmtN(T0.colis)} colis</td><td class="n nw">${fmtH(T0.pres)}</td><td class="n nw">${fmtE(T0.cout)}</td><td></td><td></td><td class="n nw">${T0.pres>0?fmtE(T0.cout/T0.pres):"—"}</td><td class="n">100 %</td><td class="n nw">${evol(T0.cout,B.T.cout)||"—"}</td></tr></tfoot></table>
+    <div class="pf-2">
+      <div><h2>Par semaine</h2><table><thead><tr><th>Semaine</th><th class="n">Présence</th><th class="n">Colis</th><th class="n">Coût</th></tr></thead><tbody>${wk}</tbody>
+        <tfoot><tr class="tot"><td>Total</td><td class="n nw">${fmtH(T0.pres)}</td><td class="n">${fmtN(T0.colis)}</td><td class="n nw">${fmtE(T0.cout)}</td></tr></tfoot></table></div>
+      <div><h2>Points d'attention</h2>${pts.length?`<ul>${pts.map(x=>`<li>${x}</li>`).join("")}</ul>`:`<p>Rien à signaler.</p>`}</div>
+    </div>
+    <p class="pf-small" style="margin-top:10px">≈ Heures estimées pour les produits au colis et à l'unité : présence de la demi-journée, moins les heures « à l'heure », répartie entre les produits au prorata des montants. Coût = paie versée aux saisonniers, hors charges.</p>
+    <div class="pf-small" style="margin-top:4px">Édité le ${esc(new Intl.DateTimeFormat("fr-FR",{dateStyle:"long",timeStyle:"short"}).format(new Date()))} par ${esc(S.profil.nom)}</div>
+  </div>`;
+  window.print();
+}
+
 /* contrôle des horaires (renvoie un message d'erreur ou rien) */
 /* contrôle d'une demi-journée. Les horaires sont obligatoires, sauf absence.
    required = true pour la saisie du chef ; à la correction, seulement si des quantités sont saisies. */
@@ -1451,6 +1645,41 @@ function doCsv(){
   saveBlob("Recoltes_SCEA-Guidal_"+R.tag+".csv",new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}));
 }
 
+/* Export Excel de l'onglet Analytics : Synthèse, Par produit, Par semaine */
+async function doAnaXlsx(){
+  if(!window.XLSX){toast("Préparation du fichier Excel…");try{await loadScript(LIB.xlsx)}catch(e){return toast("Module Excel non chargé (connexion ?). Réessayez dans un instant.",true)}}
+  const {a,b,pa,pb,pm}=anaRanges();
+  const A=analyse(S.ana,a,b),B=analyse(S.ana,pa,pb);if(!A.days)return;
+  const smic=smicAt(b),T0=A.T,prevM={};for(const p of B.prods)prevM[p.l.id]=p.m;
+  const h2=x=>Math.round(x*100)/100;
+  const HEAD={font:{bold:true,color:{rgb:"F2EFE6"}},fill:{fgColor:{rgb:"1E4736"}},alignment:{vertical:"center",wrapText:true}};
+  const TOT={font:{bold:true},fill:{fgColor:{rgb:"E9E5D8"}}};
+  const styleRow=(ws,r,ncol,st)=>{for(let c=0;c<ncol;c++){const x=XLSX.utils.encode_cell({r,c});if(!ws[x])ws[x]={t:"s",v:""};ws[x].s=st}};
+  const wb=XLSX.utils.book_new();
+  const syn=[["SCEA Guidal · Coûts de production"],["Mois : "+monthLabel(a)+" ("+fmtDate(a)+" au "+fmtDate(b)+")"],[],["Indicateur","Ce mois","Comparaison : "+pm+" ("+fmtDate(pa)+" au "+fmtDate(pb)+")"],
+    ["Coût total (€)",r2(T0.cout),r2(B.T.cout)],["Heures de présence",h2(T0.pres),h2(B.T.pres)],["Colis",T0.colis,B.T.colis],["Unités",T0.unites,B.T.unites],
+    ["Heures à l'heure",h2(T0.hh),h2(B.T.hh)],["Coût moyen de l'heure (€)",T0.pres>0?r2(T0.cout/T0.pres):"",B.T.pres>0?r2(B.T.cout/B.T.pres):""],
+    ["Saisonniers",A.people,B.people],["Jours travaillés",A.days,B.days],["Demi-journées d'absence",T0.abs,B.T.abs],["SMIC horaire (€)",smic||"",""],[],
+    ["Heures estimées pour les produits au colis et à l'unité : présence de la demi-journée moins les heures « à l'heure », répartie au prorata des montants. Coût = paie versée, hors charges."]];
+  const ws1=XLSX.utils.aoa_to_sheet(syn);ws1["!cols"]=[{wch:30},{wch:16},{wch:16}];ws1["A1"].s={font:{bold:true,sz:14,color:{rgb:"1E4736"}}};styleRow(ws1,3,3,HEAD);
+  XLSX.utils.book_append_sheet(wb,ws1,"Synthèse");
+  const pr=[["Produit","Mode de paie","Quantité","Unité","Heures","Heures estimées","Coût (€)","Coût unitaire (€)","Coût par botte (€)","Rendement (par heure)","Coût de l'heure (€)","Part du coût (%)","Coût "+pm+" (€)","Sous le SMIC"]];
+  for(const p of A.prods){const l=p.l,r=anaRow(p,T0.cout,smic,prevM[l.id]);
+    pr.push([l.nom,MODE_LABEL[l.mode],p.q,l.mode==="heure"?"h":l.mode==="colis"?"colis":"unités",h2(p.h),p.est?"Oui":"",r2(p.m),p.q>0?r6(p.m/p.q):"",l.mode==="colis"&&p.bottes>0?r6(p.m/p.bottes):"",
+      l.mode!=="heure"&&p.h>0?h2(p.q/p.h):"",p.h>0?r2(p.m/p.h):"",T0.cout>0?h2(p.m/T0.cout*100):"",prevM[l.id]!=null?r2(prevM[l.id]):"",r.alert?"Oui":""])}
+  pr.push(["TOTAL","","","",h2(T0.pres),"",r2(T0.cout),"","","",T0.pres>0?r2(T0.cout/T0.pres):"",100,r2(B.T.cout),""]);
+  const ws2=XLSX.utils.aoa_to_sheet(pr);ws2["!cols"]=[{wch:18},{wch:12},...pr[0].slice(2).map(()=>({wch:14}))];styleRow(ws2,0,pr[0].length,HEAD);styleRow(ws2,pr.length-1,pr[0].length,TOT);
+  XLSX.utils.book_append_sheet(wb,ws2,"Par produit");
+  const se=[["Semaine","Du","Au","Heures de présence","Colis","Unités","Coût (€)"]];
+  for(const w of A.weeks)se.push(["S"+w.num,parse(w.du),parse(w.au),h2(w.pres),w.colis,w.unites,r2(w.cout)]);
+  se.push(["TOTAL","","",h2(T0.pres),T0.colis,T0.unites,r2(T0.cout)]);
+  const ws3=XLSX.utils.aoa_to_sheet(se,{cellDates:true,dateNF:"dd/mm/yyyy"});ws3["!cols"]=se[0].map(()=>({wch:16}));styleRow(ws3,0,se[0].length,HEAD);styleRow(ws3,se.length-1,se[0].length,TOT);
+  for(let i=1;i<se.length-1;i++)for(const c of [1,2]){const x=XLSX.utils.encode_cell({r:i,c});if(ws3[x])ws3[x].z="dd/mm/yyyy"}
+  XLSX.utils.book_append_sheet(wb,ws3,"Par semaine");
+  const buf=XLSX.write(wb,{bookType:"xlsx",type:"array",cellStyles:true});
+  saveBlob("Couts_SCEA-Guidal_"+a.slice(0,7)+".xlsx",new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+}
+
 /* ---------- navigation : le bouton « retour » du téléphone ramène à la liste au lieu de quitter l'app ---------- */
 function closeFiche(){
   try{sessionStorage.removeItem(BKEY)}catch(e){}
@@ -1549,7 +1778,7 @@ document.addEventListener("click",async e=>{
   const row=e.target.closest("tr[data-sel-s]");
   if(row&&!e.target.closest("button")){const p=S.saisonniers.find(x=>x.id===row.dataset.selS);S.selS=p.id;S.form["es-nom"]=p.nom;S.form["es-prenom"]=p.prenom;render();return}
   const t=e.target.closest("button");if(!t||t.closest("dialog"))return;
-  if(t.dataset.view){if(!isResp()&&t.dataset.view!=="supervision")return;S.view=t.dataset.view;S.editCfg=null;store("guidal.view",S.view);if(S.view==="saisonniers")loadMois();render();window.scrollTo(0,0);return}
+  if(t.dataset.view){if(!isResp()&&!(isSup()&&["supervision","analytics"].includes(t.dataset.view)))return;S.view=t.dataset.view;S.editCfg=null;store("guidal.view",S.view);if(S.view==="saisonniers")loadMois();if(S.view==="analytics")loadAna(!!S.ana);render();window.scrollTo(0,0);return}
   if(t.dataset.lang){S.lang=t.dataset.lang;store("guidal.lang",S.lang);document.documentElement.lang=S.lang;document.getElementById("toast").hidden=true;render();return}
   if(t.dataset.demo){login(t.dataset.demo,"demo");return}
   if(t.dataset.pick){S.selected=t.dataset.pick;loadDraft();render();window.scrollTo(0,0);try{history.pushState({g:"fiche"},"")}catch(e){}return}
@@ -1629,6 +1858,11 @@ document.addEventListener("click",async e=>{
     case "now":S.anchor=today();loadRange();break;
     case "xlsx":doXlsx();break;
     case "csv":doCsv();break;
+    case "aprev":S.aMois=addMonth(S.aMois,-1);loadAna();break;
+    case "anext":S.aMois=addMonth(S.aMois,1);loadAna();break;
+    case "anow":S.aMois=monthRange(today())[0];loadAna();break;
+    case "xlsx-a":doAnaXlsx();break;
+    case "print-a":printAna();break;
   }
 });
 document.addEventListener("input",e=>{

@@ -88,7 +88,7 @@ Sans terminal, on peut aussi modifier un fichier directement sur github.com (ic�
 2. Onglet **Équipe** → **Modifier** sur votre compte : changez votre nom affiché et, si vous le souhaitez, votre identifiant de connexion (à la place de « admin »).
 3. Onglet **Saisonniers** : ajoutez vos saisonniers. Onglet **Produits et tarifs** : saisissez le prix de chaque produit et le SMIC horaire.
 4. Onglet **Équipe** : créez un compte pour chaque chef d'équipe (nom, identifiant, mot de passe, rôle « Chef d'équipe »), et si besoin pour chaque superviseur (rôle « Superviseur »).
-5. Testez avec un compte chef sur un téléphone : il ne doit voir que l'écran de saisie. Un compte superviseur ne doit voir que l'onglet Supervision, sans bouton « Corriger ».
+5. Testez avec un compte chef sur un téléphone : il ne doit voir que l'écran de saisie. Un compte superviseur ne doit voir que les onglets Supervision et Analytics, sans bouton « Corriger ».
 
 ## Mises à jour de la base de données
 
@@ -152,6 +152,7 @@ L'app s'ouvre alors en plein écran avec l'icône du radis, et la personne reste
 |---|---|---|---|
 | Saisir les récoltes | Oui, des 7 jours précédents aux 7 jours suivants (heure de Paris ; saisie à l'avance avec `maj-11`) | Non | Oui, tout le passé et jusqu'à 7 jours à l'avance |
 | Voir le tableau de bord, imprimer les fiches, exporter | Non | Oui (lecture seule) | Oui |
+| Onglet **Analytics** : coûts de production du mois par produit, fiche récapitulative imprimable, export Excel | Non | Oui (lecture seule) | Oui |
 | Corriger ou supprimer une saisie | Non (il peut refaire la saisie du jour) | Non | Oui |
 | Gérer saisonniers et produits | Non | Non | Oui |
 | Voir les prix, le SMIC et les montants | Non | Oui | Oui |
