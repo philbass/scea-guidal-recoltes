@@ -29,7 +29,7 @@ Contenu du dossier :
 2. Ouvrez le fichier `supabase/schema-complet.sql` avec le Bloc-notes, copiez **tout** le contenu et collez-le.
 3. Cliquez sur **Run**. Le message attendu est *Success. No rows returned*.
 
-Cela crée en une fois toute la base à jour : tables (saisonniers, 17 produits, récoltes, horaires, colis de l'équipe, tarifs, SMIC, comptes, journal), contrôles et droits d'accès. Les fichiers `maj-…` ne servent pas pour une nouvelle installation.
+Cela crée en une fois toute la base à jour : tables (saisonniers, 17 produits, récoltes, horaires, colis de l'équipe, stock de fin de mois, tarifs, SMIC, comptes, journal), contrôles et droits d'accès. Les fichiers `maj-…` ne servent pas pour une nouvelle installation.
 
 ## Étape 3 — Régler la connexion
 
@@ -117,6 +117,7 @@ Certaines évolutions de l'app demandent d'ajouter une fonction dans Supabase. L
 
 | `maj-11-saisie-anticipee.sql` | **Saisie à l'avance** : on peut saisir une demi-journée jusqu'à 7 jours après aujourd'hui (par exemple pour le lendemain), pour le chef d'équipe comme pour le responsable | Après `maj-10`. N'efface rien. L'app fonctionne avant et après (sans ce fichier, une saisie à une date future affiche un message de mise à jour). Peut être relancé sans risque. |
 | `maj-12-colis-equipe.sql` | **Colis de l'équipe** : sous la liste des saisonniers (écran Saisie), le chef ou le responsable saisit le total de colis faits par toute l'équipe, le matin et l'après-midi, pour les produits récoltés payés à l'heure (case « Compter les colis de l'équipe » dans Produits et tarifs, cochée au départ pour les choux, la courgette, le panais, le céleri et le brocoli). Ces colis apparaissent dans la Supervision et dans Analytics (coût par colis, colis par heure ; s'ils manquent pour une demi-journée, ils sont estimés et marqués « estimé »). Ils n'entrent pas dans la paie | Après `maj-11`. N'efface rien. L'app fonctionne avant et après (sans ce fichier, le bloc « Colis de l'équipe » n'apparaît pas et le responsable voit un message). Peut être relancé sans risque. |
+| `maj-13-stock-fin-de-mois.sql` | **Stock de fin de mois** : le dernier jour travaillé de chaque mois (le dernier jour, ou le samedi si le mois finit un dimanche), un bandeau rouge en haut de l'écran Saisie rappelle de saisir le nombre de colis en stock au hangar, produit par produit (produits au colis et produits à l'heure dont on compte les colis de l'équipe), dans le bloc « Stock de fin de mois » sous la liste. Le bandeau passe au vert une fois le stock enregistré. Le chef peut le corriger pendant 7 jours, le responsable toujours ; le responsable et le superviseur le voient dans la Supervision | Après `maj-12`. N'efface rien. L'app fonctionne avant et après (sans ce fichier, ni bandeau ni bloc ; le responsable voit le message de mise à jour). Peut être relancé sans risque. |
 
 Exécutez les fichiers dans l'ordre de leur numéro.
 
@@ -155,6 +156,7 @@ L'app s'ouvre alors en plein écran avec l'icône du radis, et la personne reste
 | Voir le tableau de bord, imprimer les fiches, exporter | Non | Oui (lecture seule) | Oui |
 | Onglet **Analytics** : coûts de production du mois par produit, fiche récapitulative imprimable, export Excel | Non | Oui (lecture seule) | Oui |
 | Saisir les colis de l'équipe (produits à l'heure), sous la liste des saisonniers | Oui, des 7 jours précédents aux 7 jours suivants | Non (les voit dans la Supervision) | Oui |
+| Saisir le **stock de fin de mois** (dernier jour travaillé du mois) | Oui, le jour même et pendant les 7 jours suivants (jamais à l'avance) | Non (le voit dans la Supervision) | Oui, à tout moment |
 | Corriger ou supprimer une saisie | Non (il peut refaire la saisie du jour) | Non | Oui |
 | Gérer saisonniers et produits | Non | Non | Oui |
 | Voir les prix, le SMIC et les montants | Non | Oui | Oui |

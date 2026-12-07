@@ -65,6 +65,13 @@ if(!db.colis_equipe){
   for(const [k,h] of Object.entries(H)){if(rnd()<0.33)continue;const [date,periode,lid]=k.split("|");
     db.colis_equipe.push({id:db._id++,date,periode,legume_id:Number(lid),colis:Math.round(h*rate[lid]*(0.85+rnd()*0.3)),saisi_par:"demo-chef",corrige_par:null})}
 }
+/* imite maj-13 : stock de colis en fin de mois (dernier jour travaillé). Données fictives : stock du mois précédent. */
+const lastWork=(y,m)=>{const d=new Date(y,m+1,0);if(d.getDay()===0)d.setDate(d.getDate()-1);return iso(d)};
+if(!db.stock_fin_mois){
+  db.stock_fin_mois=[];const now=new Date(),d=lastWork(now.getFullYear(),now.getMonth()-1),mois=d.slice(0,8)+"01";let k=3;
+  for(const l of db.legumes)if(l.mode==="colis"||(l.mode==="heure"&&l.compte_colis))
+    db.stock_fin_mois.push({id:db._id++,mois,date:d,legume_id:l.id,colis:(k=(k*7+5)%29),saisi_par:"demo-chef",corrige_par:null,modifie_le:d+"T18:30:00Z"});
+}
 /* imite maj-10 : un compte superviseur dans les démos déjà enregistrées */
 if(!db.profils.some(p=>p.id==="demo-sup"))db.profils.push({id:"demo-sup",identifiant:"sylvie",nom:"Sylvie D. (démo)",role:"superviseur",actif:true});
 /* imite maj-06 : bottes par colis datées dans les tarifs */
@@ -87,7 +94,8 @@ function jlog(table,action,before,after){
 }
 
 function stamp(table,row,isNew,old){
-  if(table==="colis_equipe"){if(isNew){row.saisi_par=uid();row.corrige_par=null}else{row.saisi_par=old.saisi_par;row.corrige_par=uid()!==old.saisi_par?uid():old.corrige_par}return}
+  if(table==="stock_fin_mois")row.modifie_le=new Date().toISOString();
+  if(table==="colis_equipe"||table==="stock_fin_mois"){if(isNew){row.saisi_par=uid();row.corrige_par=null}else{row.saisi_par=old.saisi_par;row.corrige_par=uid()!==old.saisi_par?uid():old.corrige_par}return}
   if(table!=="recoltes"&&table!=="presences")return;
   jlog(table,isNew?"INSERT":"UPDATE",isNew?null:old,row);
   if(isNew){row.saisi_par=uid();row.corrige_par=null}
@@ -124,7 +132,7 @@ class Q{
       /* superviseur (maj-10) : lit les saisies, les prix, le SMIC et les comptes, comme le responsable */
       if(PRIVATE.includes(t)&&!isResp&&!(isSup&&(t==="tarifs"||t==="smic")))out=[];
       if(t==="profils"&&!isResp&&!isSup)out=out.filter(r=>r.id===uid());
-      if((t==="recoltes"||t==="presences"||t==="colis_equipe")&&!isResp&&!isSup)out=out.filter(r=>r.date>=daysAgo(7));
+      if((t==="recoltes"||t==="presences"||t==="colis_equipe"||t==="stock_fin_mois")&&!isResp&&!isSup)out=out.filter(r=>r.date>=daysAgo(7));
       out=out.slice().sort((a,b)=>{for(const [c,asc] of this.ord){const k=asc?1:-1;if(a[c]<b[c])return -k;if(a[c]>b[c])return k}return 0});
       if(this.rng)out=out.slice(this.rng[0],this.rng[1]+1);
       out=JSON.parse(JSON.stringify(out));
@@ -209,7 +217,7 @@ function supprimerCompte({p_user}){
   if(p_user===uid())return err("Vous ne pouvez pas supprimer votre propre compte");
   if(!db.profils.some(p=>p.id===p_user))return err("Compte introuvable");
   const hit=r=>r.saisi_par===p_user||r.corrige_par===p_user;
-  if(db.recoltes.some(hit)||db.presences.some(hit)||db.colis_equipe.some(hit))return err("Compte avec des saisies : suppression impossible, désactivez-le");
+  if(db.recoltes.some(hit)||db.presences.some(hit)||db.colis_equipe.some(hit)||db.stock_fin_mois.some(hit))return err("Compte avec des saisies : suppression impossible, désactivez-le");
   db.profils=db.profils.filter(p=>p.id!==p_user);save();return {data:null,error:null};
 }
 /* imite enregistrer_colis_equipe (maj-12) */
@@ -224,6 +232,21 @@ function colisEquipe({p_date,p_periode,p_colis}){
     if(v>0){if(ex){if(Number(ex.colis)!==v){const old={...ex};ex.colis=v;stamp("colis_equipe",ex,false,old)}}
       else{const row={id:db._id++,date:p_date,periode:p_periode,legume_id:Number(k),colis:v};stamp("colis_equipe",row,true);db.colis_equipe.push(row)}}
     else if(ex)db.colis_equipe=db.colis_equipe.filter(r=>r!==ex)}
+  save();return {data:null,error:null};
+}
+/* imite enregistrer_stock (maj-13) */
+function stock({p_date,p_colis}){
+  const [y,m]=p_date.split("-").map(Number);
+  if(p_date!==lastWork(y,m-1))return err("Stock : le stock se saisit le dernier jour travaillé du mois");
+  if(p_date>todayIso())return err("Stock : impossible de saisir le stock à l'avance");
+  if(role()!=="responsable"&&!(role()==="chef"&&p_date>=daysAgo(7)))return err("new row violates row-level security policy");
+  const qs=Object.entries(p_colis||{}).map(([k,v])=>[k,Number(v)]);
+  if(qs.some(([,v])=>v<0))return err("Une quantité négative est impossible");
+  if(qs.some(([k])=>{const l=db.legumes.find(x=>x.id==k);return !l||!(l.mode==="colis"||(l.mode==="heure"&&l.compte_colis))}))return err("Stock : produit non prévu pour le stock de colis");
+  const mois=p_date.slice(0,8)+"01";
+  for(const [k,v] of qs){const ex=db.stock_fin_mois.find(r=>r.mois===mois&&r.legume_id==k);
+    if(ex){if(Number(ex.colis)!==v){const old={...ex};ex.colis=v;ex.date=p_date;stamp("stock_fin_mois",ex,false,old)}}
+    else{const row={id:db._id++,mois,date:p_date,legume_id:Number(k),colis:v};stamp("stock_fin_mois",row,true);db.stock_fin_mois.push(row)}}
   save();return {data:null,error:null};
 }
 /* imite effacer_journee (maj-06) */
@@ -245,6 +268,7 @@ window.GUIDAL_DEMO={
     if(name==="effacer_journee")return effacerJournee(args);
     if(name==="supprimer_compte")return supprimerCompte(args);
     if(name==="enregistrer_colis_equipe")return colisEquipe(args);
+    if(name==="enregistrer_stock")return stock(args);
     if(role()!=="responsable")return err("Réservé au responsable");
     if(name==="changer_identifiant"){const p=db.profils.find(x=>x.id===args.p_user);if(p){p.identifiant=args.p_ident;save()}return {data:null,error:null}}
     return {data:null,error:null}},
