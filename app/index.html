@@ -209,11 +209,16 @@ dialog .db{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 /* stock de fin de mois (maj-13) : bandeau en haut de l'écran de saisie et bloc de saisie */
 .stban{display:flex;gap:12px;align-items:flex-start;background:var(--red-btn);color:#fff;border-radius:var(--r);padding:14px 16px}
 .stban svg{flex:0 0 auto;margin-top:2px}
-.stban>div{display:flex;flex-direction:column;gap:6px;flex:1}
+.stban>div{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
 .stban b{font-size:1.02rem;line-height:1.3}.stban span{font-size:.88rem;line-height:1.4}
-.stban .btn{align-self:flex-start;background:#fff;color:var(--red-btn);border-color:#fff;font-weight:700}
+.stban .btn{align-self:flex-start;max-width:100%;white-space:normal;text-align:left;background:#fff;color:var(--red-btn);border-color:#fff;font-weight:700}
 .stban.done{background:var(--ok-bg);color:var(--fg);border-bottom:3px solid var(--ok-mark);align-items:center}
 .stban.done svg{color:var(--ok)}.stban.done b{color:var(--ok)}.stban.done span{color:var(--muted)}
+.stban.orange{background:var(--sun-bg);color:#5C2C00;border-bottom:3px solid #E07A1F}
+.stban.orange .btn{background:var(--sun);color:#fff;border-color:var(--sun)}
+.stban .dots{display:flex;gap:6px;align-items:center}.stban .dots i{width:14px;height:14px;border-radius:99px;border:2px solid currentColor;box-sizing:border-box}
+.stban .dots i.u{border:0;background:currentColor;opacity:.3}.stban .dots i.n{border:0;background:currentColor}
+.stban .left{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
 .stblock{display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:14px;border:2px solid var(--red-btn);border-radius:12px;background:var(--surface);scroll-margin-top:12px}
 .stblock.ok{border-color:var(--ok-mark)}
 .tstock{max-width:560px}
@@ -413,7 +418,11 @@ const I18N={
   stHelp:d=>`Nombre de colis en stock au hangar le ${d} au soir. Une seule saisie pour le mois, pas par demi-journée. Laissez vide s'il n'en reste aucun.`,
   stGrpA:"Produits au colis",stGrpB:"Produits à l'heure (colis de l'équipe)",stTotal:"Total en stock",stSave:"Enregistrer le stock",stSaved:"Stock enregistré",
   errStDay:"Le stock se saisit le dernier jour travaillé du mois.",errStAhead:"Le stock ne peut pas être saisi à l'avance.",
-  errStMaj:"La saisie du stock n'est pas encore activée : prévenez le responsable (mise à jour de la base maj-13)."},
+  errStMaj:"La saisie du stock n'est pas encore activée : prévenez le responsable (mise à jour de la base maj-13).",
+  rpTitle:m=>`Stock de ${m} non saisi`,rpLast:m=>`Dernier jour pour saisir le stock de ${m}`,
+  rpTxt:(d,f)=>`Il fallait le saisir le ${d}. Vous pouvez encore le faire jusqu'au ${f}.`,rpTxtLast:d=>`Il fallait le saisir le ${d}. Après aujourd'hui, seul le responsable pourra le saisir.`,
+  rpTxtSup:(d,f)=>`Il fallait le saisir le ${d}. Le chef d'équipe ou le responsable peut encore le faire jusqu'au ${f}, sur l'écran de saisie.`,
+  rpLeft:n=>n>1?`Encore ${n} jours`:"Dernier jour",rpBtn:d=>`Saisir le stock du ${d}`},
  pt:{saisie:"Registo",saisieJour:"Registo do dia",nSaisis:(d,n)=>`${d} / ${n} registados`,date:"Data",search:"Procurar trabalhador",searchPh:"Nome ou apelido",
   done:"✓ Registado",todo:"Por registar",back:"← Voltar à lista",already:"Já registado · validar substitui",horaires:"Horário",matin:"Manhã",am:"Tarde",
   debut:"Início",fin:"Fim",presence:"Presença",same:"Mesmo horário que o registo anterior",colis:"À caixa",unite:"À unidade",heure:"À hora",
@@ -450,7 +459,10 @@ const I18N={
   stHelp:d=>`Número de caixas em stock no armazém a ${d} à noite. Um único registo para o mês, não por meio dia. Deixe vazio se não sobrar nenhuma.`,
   stGrpA:"Produtos à caixa",stGrpB:"Produtos à hora (caixas da equipa)",stTotal:"Total em stock",stSave:"Guardar o stock",stSaved:"Stock guardado",
   errStDay:"O stock regista-se no último dia de trabalho do mês.",errStAhead:"O stock não pode ser registado antecipadamente.",
-  errStMaj:"O registo do stock ainda não está ativo: avise o responsável (atualização da base maj-13)."}
+  errStMaj:"O registo do stock ainda não está ativo: avise o responsável (atualização da base maj-13).",
+  rpTitle:m=>`Stock de ${m} não registado`,rpLast:m=>`Último dia para registar o stock de ${m}`,
+  rpTxt:(d,f)=>`Devia ser registado a ${d}. Ainda pode fazê-lo até ${f}.`,rpTxtLast:d=>`Devia ser registado a ${d}. Depois de hoje, só o responsável o poderá registar.`,
+  rpLeft:n=>n>1?`${n} dias restantes`:"Último dia",rpBtn:d=>`Registar o stock de ${d}`}
 };
 
 const S={session:null,profil:null,booting:true,loginErr:"",loginBusy:false,
@@ -800,6 +812,8 @@ async function loadDay(){
     if(b.date===S.date&&S.saisonniers.some(p=>p.id===b.sid&&p.actif)){S.selected=b.sid;S.shalf=b.shalf;S.shalfAuto=false;loadDraft();S.draft=b.draft||{};S.hd=b.hd||{d:"",f:""};S.absent=!!b.absent;S.prefilled=false;
       try{history.pushState({g:"fiche"},"")}catch(e){}toast(T("restored"))}}
   render();
+  if(S.scrollStock&&t===dayToken){S.scrollStock=false;const b=document.getElementById("stock-block");
+    if(b){b.scrollIntoView({behavior:"smooth",block:"start"});const i=b.querySelector("input");if(i)setTimeout(()=>i.focus({preventScroll:true}),400)}}
 }
 /* colis de l'équipe du jour affiché, par demi-journée, avec ceux en attente d'envoi sur le téléphone */
 function dayColisOf(list){
@@ -816,6 +830,33 @@ function dayStockOf(list){
   for(const it of queueMine()){if(it.kind!=="st"||it.args.p_date!==S.date)continue;
     o.vals={...(it.args.p_colis||{})};o.has=true;o.pend=it.err?"err":true}
   return o;
+}
+/* Rappel du stock oublié : du lendemain du dernier jour travaillé du mois précédent jusqu'à 7 jours après (CHEF_JOURS),
+   si ce stock n'est pas saisi, bandeau orange (rouge le dernier jour) en haut de l'écran de saisie (chef, responsable)
+   et de la Supervision (superviseur). S.prevStock = {date, has} ; null tant qu'on ne sait pas. */
+function prevStockDay(){const t=today(),d=lastWorkDay(addMonth(monthRange(t)[0],-1));return t>d&&t<=addDays(d,CHEF_JOURS)?d:null}
+let prevToken=0;
+async function loadPrev(){
+  const d=prevStockDay(),t=++prevToken;
+  if(!d||HAS_STOCK===false||!stockLegs().length){S.prevStock=null;return}
+  try{const r=await fetchStock(d,d);if(t!==prevToken)return;
+    const pend=queueMine().some(x=>x.kind==="st"&&x.args.p_date===d);S.prevStock={date:d,has:r.length>0||pend};cacheSet("prev."+d,S.prevStock)}
+  catch(e){if(t===prevToken)S.prevStock=isNetErr(e)?cacheGet("prev."+d):null}
+  render();
+}
+function prevBanner(where){
+  const p=S.prevStock,d=prevStockDay();
+  if(!p||p.has||!d||p.date!==d)return "";
+  if(where==="saisie"&&S.date===d)return ""; /* la date affichée est déjà celle du stock : le bandeau du jour suffit */
+  const sup=where==="sup",L=sup?"fr":S.lang,t=(k,...a)=>{const v=I18N[L][k]??I18N.fr[k];return typeof v==="function"?v(...a):v};
+  const loc=sup?"fr-FR":T("locale"),dm=fmtDayMonth(d,loc),fin=fmtDayMonth(addDays(d,CHEF_JOURS),loc);
+  const mois=new Intl.DateTimeFormat(loc,{month:"long"}).format(parse(d));
+  const left=Math.round((parse(addDays(d,CHEF_JOURS))-parse(today()))/864e5)+1,last=left<=1,used=CHEF_JOURS-left;
+  const dots=Array.from({length:CHEF_JOURS},(_,i)=>`<i class="${i<used?"u":i===used?"n":""}"></i>`).join("");
+  return `<div class="stban rappel ${last?"":"orange"}" role="alert"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <div><b>${esc(last?t("rpLast",mois):t("rpTitle",mois))}</b><span>${esc(sup?t("rpTxtSup",dm,fin):last?t("rpTxtLast",dm):t("rpTxt",dm,fin))}</span>
+    <span class="dots" aria-hidden="true">${dots}</span><span class="left">${esc(t("rpLeft",left))}</span>
+    ${sup?"":`<button type="button" class="btn" data-act="goto-prev-stock">${esc(t("rpBtn",dm))}</button>`}</div></div>`;
 }
 /* keep = mise à jour en arrière-plan (temps réel) : on garde l'affichage actuel jusqu'à l'arrivée des nouvelles données */
 async function loadRange(keep){
@@ -847,7 +888,7 @@ async function loadAna(keep){
   render();
 }
 /* recharge tout ce qui est affiché (après une saisie, une correction…) */
-function reloadData(keep){if(!isSup())loadDay();if(canSup()){loadRange(keep);if(!sameAsMois())loadMois();if(S.view==="analytics")loadAna(keep)}}
+function reloadData(keep){loadPrev();if(!isSup())loadDay();if(canSup()){loadRange(keep);if(!sameAsMois())loadMois();if(S.view==="analytics")loadAna(keep)}}
 async function loadProfils(){
   /* le superviseur lit seulement les noms des comptes (colonne « Saisi par ») */
   if(isSup()){const p=await sb.from("profils").select("id,nom,identifiant,role,actif").order("nom");if(!p.error)S.profils=p.data;return}
@@ -880,7 +921,7 @@ function checkNewDay(){
   const t=today();let changed=false;
   if(t!==lastToday){
     lastToday=t;
-    if(S.dateAuto&&S.date!==t){S.date=t;S.day=null;S.selected=null;S.shalf=autoHalf();S.shalfAuto=true;changed=true;toast(T("newDay"));loadDay()}
+    if(S.dateAuto&&S.date!==t){S.date=t;S.day=null;S.selected=null;S.shalf=autoHalf();S.shalfAuto=true;changed=true;toast(T("newDay"));loadDay();loadPrev()}
   }
   if(S.shalfAuto&&!S.selected&&S.shalf!==autoHalf()){S.shalf=autoHalf();changed=true}
   if(changed)render();
@@ -913,7 +954,7 @@ async function onSession(session){
   await splashWait();
   S.booting=false;
   lastToday=today();
-  if(!isSup())loadDay();loadRange();loadMois();if(S.view==="analytics")loadAna();subscribe();render();flushQueue();
+  if(!isSup())loadDay();loadRange();loadMois();if(S.view==="analytics")loadAna();loadPrev();subscribe();render();flushQueue();
 }
 /* Biométrie : le téléphone propose le mot de passe enregistré après Face ID / empreinte (Android : Credential Management ; iPhone : trousseau iCloud via le remplissage automatique) */
 let credTried=false;
@@ -1067,7 +1108,7 @@ function viewSaisie(){
     ${qErr.map(x=>`<div class="row between" style="gap:8px"><span>${esc(x.kind==="cq"?T("cqTitle"):x.kind==="st"?T("stTitle"):personName(x.args.p_saisonnier))} · ${esc(fmtDay(x.args.p_date,T("locale")))}${x.args.p_periode?" · "+esc(T(x.args.p_periode)):""} : ${esc(x.err)}</span><button class="btn sm danger" data-qdel="${esc(x.key)}">${T("discard")}</button></div>`).join("")}</div>`:"";
 
   return `<div class="stack">
-    ${stockBanner()}
+    ${stockBanner()}${prevBanner("saisie")}
     ${S.offline?`<div class="notice warn">${T("offline")}</div>`:""}
     ${qBox}
     <div class="row between"><h2>${T("saisieJour")}</h2><span class="muted">${S.day?T("nSaisis",done,people.length):""}</span></div>
@@ -1140,9 +1181,9 @@ async function saveSt(){
   S.stSending=true;render();
   const {error}=await sb.rpc("enregistrer_stock",args);
   S.stSending=false;
-  if(error&&isNetErr(error)){enqueueSt(args);S.offline=true;toast(T("queued"));S.stKey=null;loadDay();window.scrollTo({top:0,behavior:"smooth"});return}
+  if(error&&isNetErr(error)){enqueueSt(args);S.offline=true;toast(T("queued"));S.stKey=null;loadDay();loadPrev();window.scrollTo({top:0,behavior:"smooth"});return}
   if(error){render();return toast(errMsg(error),true)}
-  toast(T("stSaved"));S.stKey=null;loadDay();window.scrollTo({top:0,behavior:"smooth"});
+  toast(T("stSaved"));S.stKey=null;loadDay();loadPrev();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function saveCq(){
   const ls=cqLegs(),H=S.shalf,date=S.date,p={};
@@ -1179,7 +1220,7 @@ function viewSupervision(){
   const ro=!isResp(); /* superviseur : lecture seule (pas de correction), impression et export possibles */
   const per=["jour","semaine","mois"].map(p=>`<button data-period="${p}" aria-pressed="${S.period===p}">${p[0].toUpperCase()+p.slice(1)}</button>`).join("");
   const has=S.range&&S.range.length;
-  const head=`<div class="row between"><h2>Tableau de bord</h2>
+  const head=`${isSup()?prevBanner("sup"):""}<div class="row between"><h2>Tableau de bord</h2>
       <div class="row"><button class="btn primary" data-act="xlsx" ${has?"":"disabled"}>Exporter vers Excel</button><button class="btn" data-act="csv" ${has?"":"disabled"}>CSV</button></div></div>
     <div class="row"><div class="seg" role="group" aria-label="Période">${per}</div>
       <div class="periodnav"><button class="btn sm" data-act="prev" aria-label="Période précédente">‹</button>
@@ -2114,6 +2155,7 @@ document.addEventListener("click",async e=>{
     case "xlsx-a":doAnaXlsx();break;
     case "save-cq":saveCq();break;
     case "save-st":saveSt();break;
+    case "goto-prev-stock":{const d=prevStockDay();if(!d)break;S.date=d;S.dateAuto=false;S.selected=null;S.day=null;S.scrollStock=true;window.scrollTo({top:0});loadDay();break}
     case "goto-stock":{const b=document.getElementById("stock-block");if(b){b.scrollIntoView({behavior:"smooth",block:"start"});const i=b.querySelector("input");if(i)setTimeout(()=>i.focus({preventScroll:true}),400)}break}
     case "print-a":printAna();break;
   }
